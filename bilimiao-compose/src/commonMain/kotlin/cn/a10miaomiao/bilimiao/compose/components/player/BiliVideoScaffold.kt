@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -54,6 +56,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import cn.a10miaomiao.bilimiao.compose.base.BottomSheetState
 import cn.a10miaomiao.bilimiao.compose.common.HapticFeedbackType
@@ -741,29 +744,44 @@ fun BiliVideoScaffold(
                         // 拖动期间预览已经 seek 过播放器, 再相对 skip 会二次叠加偏移.
                         onSeek = { _ -> },
                     )
-                    LockableVideoGestureHost(
-                        controllerState = controllerState,
-                        seekerState = swipeSeekerState,
-                        progressSliderState = progressSliderState,
-                        locked = isLocked,
-                        enableSwipeToSeek = duration > 0,
-                        audioController = audioController,
-                        brightnessController = brightnessController,
-                        onTogglePauseResume = {
-                            if (isPlaying) playerDelegate.pause() else playerDelegate.resume()
-                        },
-                        onToggleFullscreen = onToggleFullscreen,
-                        onExitFullscreen = onExitFullscreen,
-                        gestureIndicatorState = indicatorState,
-                        fastSkipState = fastSkipState,
-                        // 只有播放中才响应长按加速（暂停/播放结束/出错时不响应），
-                        // 长按期间播放中断时该开关变化会摘除手势并自动恢复原倍速
-                        fastSkipEnabled = isPlaying,
-                        // 键盘快捷键挂载在手势层: 点画面时 combinedClickable 会聚焦
-                        // 手势层节点, 按键即能被播放器消费 (控制器按钮不在手势层子树内,
-                        // 点按钮后焦点离开手势层, 按键不再由播放器处理)
-                        keyboardShortcuts = keyboardActions.callbacks,
-                    )
+
+                    val edgeSafeModifier = if (!desktopPlatform) {
+                        Modifier.windowInsetsPadding(
+                            WindowInsets.systemGestures.only(WindowInsetsSides.Horizontal)
+                        )
+                    } else {
+                        Modifier
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(edgeSafeModifier)
+                    ) {
+                        LockableVideoGestureHost(
+                            controllerState = controllerState,
+                            seekerState = swipeSeekerState,
+                            progressSliderState = progressSliderState,
+                            locked = isLocked,
+                            enableSwipeToSeek = duration > 0,
+                            audioController = audioController,
+                            brightnessController = brightnessController,
+                            onTogglePauseResume = {
+                                if (isPlaying) playerDelegate.pause() else playerDelegate.resume()
+                            },
+                            onToggleFullscreen = onToggleFullscreen,
+                            onExitFullscreen = onExitFullscreen,
+                            gestureIndicatorState = indicatorState,
+                            fastSkipState = fastSkipState,
+                            // 只有播放中才响应长按加速（暂停/播放结束/出错时不响应），
+                            // 长按期间播放中断时该开关变化会摘除手势并自动恢复原倍速
+                            fastSkipEnabled = isPlaying,
+                            // 键盘快捷键挂载在手势层: 点画面时 combinedClickable 会聚焦
+                            // 手势层节点, 按键即能被播放器消费 (控制器按钮不在手势层子树内,
+                            // 点按钮后焦点离开手势层, 按键不再由播放器处理)
+                            keyboardShortcuts = keyboardActions.callbacks,
+                        )
+                    }
                 } else {
                     // 单击切换控制器显隐；detectTapGestures 超过触摸滑动阈值或事件被
                     // 外层拖动消费后会自动取消，不影响窗口拖动/缩放手势。
