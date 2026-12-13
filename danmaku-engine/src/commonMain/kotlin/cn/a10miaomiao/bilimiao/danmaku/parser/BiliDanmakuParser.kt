@@ -8,6 +8,7 @@ import cn.a10miaomiao.bilimiao.danmaku.model.SpecialDanmaku
 import cn.a10miaomiao.bilimiao.danmaku.collection.Danmakus
 import cn.a10miaomiao.bilimiao.danmaku.context.DanmakuFactory
 import cn.a10miaomiao.bilimiao.danmaku.platform.parseBiliDanmakuXml
+import cn.a10miaomiao.bilimiao.danmaku.platform.platformSynchronized
 import cn.a10miaomiao.bilimiao.danmaku.util.DanmakuUtils
 
 /**
@@ -103,7 +104,7 @@ class BiliDanmakuParser : BaseDanmakuParser() {
                                 item.setTimer(mTimer)
                                 item.flags = mContext?.mGlobalFlagValues
                                 val lock = result.obtainSynchronizer()
-                                synchronized(lock) {
+                                platformSynchronized(lock) {
                                     result.addItem(item)
                                 }
                             }

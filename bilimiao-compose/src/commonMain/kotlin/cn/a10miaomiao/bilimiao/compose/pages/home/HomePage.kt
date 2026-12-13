@@ -87,19 +87,22 @@ import com.a10miaomiao.bilimiao.comm.store.AppStore.HomeSettingState
 import com.a10miaomiao.bilimiao.comm.store.TimeSettingStore
 import com.a10miaomiao.bilimiao.comm.store.UserStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.kodein.di.DI
 import org.kodein.di.DIAware
 import org.kodein.di.instance
-import java.util.Calendar
-import java.util.GregorianCalendar
+import kotlin.time.Clock
 
 @Serializable
 object HomePage : ComposePage {
@@ -202,10 +205,8 @@ private class HomePageViewModel(
     }
 
     private suspend fun getMiaoInitData(version: String): MiaoAdInfo {
-        val calendar = GregorianCalendar()
-        val curDate = version + calendar.get(Calendar.YEAR) +
-                calendar.get(Calendar.MONTH) +
-                calendar.get(Calendar.DATE)
+        val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        val curDate = version + now.year + (now.month.number - 1) + now.day
         val lastDate = fileStorage.readText("miao_init_request_date")
         if (curDate == lastDate) {
             val jsonStr = fileStorage.readText("miaoInit.json")

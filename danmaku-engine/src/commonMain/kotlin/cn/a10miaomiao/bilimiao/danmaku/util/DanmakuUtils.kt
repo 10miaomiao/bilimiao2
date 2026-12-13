@@ -2,6 +2,7 @@ package cn.a10miaomiao.bilimiao.danmaku.util
 
 import cn.a10miaomiao.bilimiao.danmaku.model.BaseDanmaku
 import cn.a10miaomiao.bilimiao.danmaku.model.IDisplayer
+import kotlin.math.abs
 
 object DanmakuUtils {
 
@@ -20,16 +21,16 @@ object DanmakuUtils {
         if (d1.isRenderOutside(currTime)) return false
 
         // 出场时刻之差（渲染时钟轴）：两者都锚定在渲染轴上，差值即真实的出场间隔
-        val dTime = d2.getRenderStartTime() - d1.getRenderStartTime()
+        val dTime = d2.renderStartTime - d1.renderStartTime
         if (dTime <= 0) return true
-        if (Math.abs(dTime) >= duration || d1.isRenderTimeOut(currTime) || d2.isRenderTimeOut(currTime)) {
+        if (abs(dTime) >= duration || d1.isRenderTimeOut(currTime) || d2.isRenderTimeOut(currTime)) {
             return false
         }
         if (type1 == BaseDanmaku.TYPE_FIX_TOP || type1 == BaseDanmaku.TYPE_FIX_BOTTOM) {
             return true
         }
         return checkHitAtTime(disp, d1, d2, currTime)
-                || checkHitAtTime(disp, d1, d2, d1.getRenderStartTime() + d1.getDuration())
+                || checkHitAtTime(disp, d1, d2, d1.renderStartTime + d1.getDuration())
     }
 
     private fun checkHitAtTime(

@@ -8,7 +8,7 @@ class L2RDanmaku(duration: Duration) : R2LDanmaku(duration) {
     override fun layout(displayer: IDisplayer, x: Float, y: Float) {
         if (mTimer != null) {
             val currMS = mTimer!!.currMillisecond
-            val elapsed = currMS - getRenderStartTime()
+            val elapsed = currMS - renderStartTime
             if (elapsed > 0 && elapsed < getDuration()) {
                 this.x = getAccurateLeft(displayer, currMS)
                 if (!isShown()) {
@@ -37,7 +37,7 @@ class L2RDanmaku(duration: Duration) : R2LDanmaku(duration) {
     }
 
     override fun getAccurateLeft(displayer: IDisplayer, currTime: Long): Float {
-        val elapsedTime = currTime - getRenderStartTime()
+        val elapsedTime = currTime - renderStartTime
         if (elapsedTime >= getDuration()) {
             return displayer.width.toFloat()
         }

@@ -248,7 +248,10 @@ private fun SubtitleStyleSettingContent() {
                                 liveSpec = liveSpec.copy(fontSizePercent = it)
                             },
                             title = { Text("字号（占画面短边）") },
-                            valueText = { Text("%.1f%%".format(it * 100)) },
+                            valueText = {
+                                val scaled = kotlin.math.round(it * 1000f).toInt()
+                                Text("${scaled / 10}.${kotlin.math.abs(scaled % 10)}%")
+                            },
                         )
                     }
                 } else {
@@ -298,7 +301,10 @@ private fun SubtitleStyleSettingContent() {
                                 liveSpec = liveSpec.copy(bottomMarginPercent = it)
                             },
                             title = { Text("距底部距离（占画面高度）") },
-                            valueText = { Text("%.1f%%".format(it * 100)) },
+                            valueText = {
+                                val scaled = kotlin.math.round(it * 1000f).toInt()
+                                Text("${scaled / 10}.${kotlin.math.abs(scaled % 10)}%")
+                            },
                         )
                     }
                 } else {

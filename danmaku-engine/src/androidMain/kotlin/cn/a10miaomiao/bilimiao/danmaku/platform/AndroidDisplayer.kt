@@ -77,7 +77,7 @@ class AndroidDisplayer(
         }
 
         // 透明弹幕跳过
-        if (danmaku.getType() == BaseDanmaku.TYPE_SPECIAL && danmaku.getAlpha() == AlphaValue.TRANSPARENT) {
+        if (danmaku.getType() == BaseDanmaku.TYPE_SPECIAL && danmaku.alpha == AlphaValue.TRANSPARENT) {
             return
         }
 
@@ -90,7 +90,7 @@ class AndroidDisplayer(
         _typeface?.let { paint.setTypeface(it) }
 
         // 透明度处理
-        val alpha = if (danmaku.getType() == BaseDanmaku.TYPE_SPECIAL) danmaku.getAlpha() else _transparency
+        val alpha = if (danmaku.getType() == BaseDanmaku.TYPE_SPECIAL) danmaku.alpha else _transparency
         paint.alpha = alpha
 
         if (alpha == AlphaValue.TRANSPARENT) {

@@ -1,6 +1,8 @@
 package cn.a10miaomiao.bilimiao.danmaku.model
 
-class Duration(initialDuration: Long) : Cloneable {
+import kotlin.concurrent.Volatile
+
+class Duration(initialDuration: Long) {
 
     private var mInitialDuration: Long = initialDuration
     private var factor: Float = 1.0f
@@ -21,7 +23,7 @@ class Duration(initialDuration: Long) : Cloneable {
         }
     }
 
-    public override fun clone(): Duration {
+    fun clone(): Duration {
         return Duration(mInitialDuration).also {
             it.factor = this.factor
             it.value = this.value

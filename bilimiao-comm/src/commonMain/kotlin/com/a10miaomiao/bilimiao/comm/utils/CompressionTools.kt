@@ -6,4 +6,5 @@ expect object CompressionTools {
     fun compress(value: ByteArray): ByteArray
     fun decompress(value: ByteArray): ByteArray
     fun decompressXML(data: ByteArray): ByteArray
+    fun decompressGzip(data: ByteArray): ByteArray
 }

@@ -1,5 +1,8 @@
 package cn.a10miaomiao.bilimiao.danmaku.model
 
+import kotlin.math.abs
+import kotlin.math.sqrt
+
 /**
  * 特殊弹幕（支持位移动画、透明度动画、路径动画）
  */
@@ -7,9 +10,9 @@ class SpecialDanmaku : BaseDanmaku() {
 
     class Point(val x: Float, val y: Float) {
         fun getDistance(p: Point): Float {
-            val dx = Math.abs(this.x - p.x)
-            val dy = Math.abs(this.y - p.y)
-            return Math.sqrt((dx * dx + dy * dy).toDouble()).toFloat()
+            val dx = abs(this.x - p.x)
+            val dy = abs(this.y - p.y)
+            return sqrt((dx * dx + dy * dy).toDouble()).toFloat()
         }
     }
 
@@ -34,33 +37,33 @@ class SpecialDanmaku : BaseDanmaku() {
         fun getEndPoint(): FloatArray = floatArrayOf(pEnd!!.x, pEnd!!.y)
     }
 
-    @JvmField var beginX: Float = 0f
-    @JvmField var beginY: Float = 0f
-    @JvmField var endX: Float = 0f
-    @JvmField var endY: Float = 0f
-    @JvmField var deltaX: Float = 0f
-    @JvmField var deltaY: Float = 0f
-    @JvmField var translationDuration: Long = 0L
-    @JvmField var translationStartDelay: Long = 0L
+    var beginX: Float = 0f
+    var beginY: Float = 0f
+    var endX: Float = 0f
+    var endY: Float = 0f
+    var deltaX: Float = 0f
+    var deltaY: Float = 0f
+    var translationDuration: Long = 0L
+    var translationStartDelay: Long = 0L
 
     private var mCurrentWidth: Int = 0
     private var mCurrentHeight: Int = 0
 
     /** Linear.easeIn or Quadratic.easeOut */
-    @JvmField var isQuadraticEaseOut: Boolean = false
+    var isQuadraticEaseOut: Boolean = false
 
-    @JvmField var beginAlpha: Int = 0
-    @JvmField var endAlpha: Int = 0
-    @JvmField var deltaAlpha: Int = 0
-    @JvmField var alphaDuration: Long = 0L
+    var beginAlpha: Int = 0
+    var endAlpha: Int = 0
+    var deltaAlpha: Int = 0
+    var alphaDuration: Long = 0L
 
-    @JvmField var rotateX: Float = 0f
-    @JvmField var rotateZ: Float = 0f
-    @JvmField var pivotX: Float = 0f
-    @JvmField var pivotY: Float = 0f
+    var rotateX: Float = 0f
+    var rotateZ: Float = 0f
+    var pivotX: Float = 0f
+    var pivotY: Float = 0f
 
     private val currStateValues = FloatArray(4)
-    @JvmField var linePaths: Array<LinePath>? = null
+    var linePaths: Array<LinePath>? = null
 
     override fun measure(displayer: IDisplayer, fromWorkerThread: Boolean) {
         super.measure(displayer, fromWorkerThread)
@@ -91,7 +94,7 @@ class SpecialDanmaku : BaseDanmaku() {
             setLinePathData(points)
         }
 
-        val deltaTime = currTime - getRenderStartTime()
+        val deltaTime = currTime - renderStartTime
 
         // 计算透明度
         if (alphaDuration > 0 && deltaAlpha != 0) {

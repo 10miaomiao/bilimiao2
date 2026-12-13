@@ -30,7 +30,11 @@ kotlin {
                 implementation(libs.kotlinx.coroutines.android)
             }
         }
+        val skikoMain by creating {
+            dependsOn(commonMain.get())
+        }
         val desktopMain by getting {
+            dependsOn(skikoMain)
             dependencies {
                 implementation(libs.kotlinx.coroutines.core)
                 // Compose 桌面依赖：提供 org.jetbrains.skia API

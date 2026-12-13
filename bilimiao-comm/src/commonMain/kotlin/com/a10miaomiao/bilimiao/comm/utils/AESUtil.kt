@@ -1,9 +1,7 @@
 package com.a10miaomiao.bilimiao.comm.utils
 
+import com.a10miaomiao.bilimiao.comm.platform.Base64Provider
 import com.a10miaomiao.bilimiao.comm.platform.PlatformProviders
-import javax.crypto.Cipher
-import javax.crypto.SecretKey
-import javax.crypto.spec.SecretKeySpec
 
 object AESUtil {
     private val algorithm = "RuaiqMUBBA"
@@ -19,29 +17,20 @@ object AESUtil {
     }
 
     fun messageWordKey(key: String): String {
-        return String(arrayOf(0, 5, 8, 11).map{ key[it] }.toCharArray())
+        return charArrayOf(key[0], key[5], key[8], key[11]).concatToString()
     }
 
-    fun getKey(key: String): SecretKey {
+    fun getKey(key: String): ByteArray {
         val k = mykey()
         val m = messageWordKey(key)
-        val enCodeFormat = PlatformProviders.base64.decode(this.key + m + k, com.a10miaomiao.bilimiao.comm.platform.Base64Provider.DEFAULT)
-        return SecretKeySpec(enCodeFormat, "AES")
+        return PlatformProviders.base64.decode(this.key + m + k, Base64Provider.DEFAULT)
     }
 
-    fun decrypt(content: ByteArray, secretKey: SecretKey): ByteArray {
-        val enCodeFormat = secretKey.encoded
-        val key = SecretKeySpec(enCodeFormat, "AES")
-        val cipher = Cipher.getInstance("AES")
-        cipher.init(Cipher.DECRYPT_MODE, key)
-        return cipher.doFinal(content)
+    fun decrypt(content: ByteArray, secretKey: ByteArray): ByteArray {
+        return aesDecryptEcbPkcs5(content, secretKey)
     }
 
-    fun encrypt(content: ByteArray, secretKey: SecretKey): ByteArray {
-        val enCodeFormat = secretKey.encoded
-        val key = SecretKeySpec(enCodeFormat, "AES")
-        val cipher = Cipher.getInstance("AES")
-        cipher.init(Cipher.ENCRYPT_MODE, key)
-        return cipher.doFinal(content)
+    fun encrypt(content: ByteArray, secretKey: ByteArray): ByteArray {
+        return aesEncryptEcbPkcs5(content, secretKey)
     }
 }

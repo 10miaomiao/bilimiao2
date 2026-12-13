@@ -125,7 +125,7 @@ internal fun DanmakuDisplaySettingContent(
                     if (it == 0) {
                         Text(text = "无限制")
                     } else {
-                        Text(text = "%d行".format(it))
+                        Text(text = "${it}行")
                     }
                 }
             )
@@ -143,7 +143,7 @@ internal fun DanmakuDisplaySettingContent(
                     if (it == 0) {
                         Text(text = "无限制")
                     } else {
-                        Text(text = "%d行".format(it))
+                        Text(text = "${it}行")
                     }
                 }
             )
@@ -161,7 +161,7 @@ internal fun DanmakuDisplaySettingContent(
                     if (it == 0) {
                         Text(text = "无限制")
                     } else {
-                        Text(text = "%d行".format(it))
+                        Text(text = "${it}行")
                     }
                 }
             )
@@ -183,7 +183,8 @@ internal fun DanmakuDisplaySettingContent(
                 valueRange = 0.1f..4f,
                 valueSteps = 24,
                 valueText = {
-                    Text(text = "%.1f倍".format(it))
+                    val scaled = kotlin.math.round(it * 10f).toInt()
+                    Text(text = "${scaled / 10}.${kotlin.math.abs(scaled % 10)}倍")
                 }
             )
             // 不透明度
@@ -218,7 +219,8 @@ internal fun DanmakuDisplaySettingContent(
                 valueRange = 0.1f..2f,
                 valueSteps = 18,
                 valueText = {
-                    Text(text = "%.1f倍".format(it))
+                    val scaled = kotlin.math.round(it * 10f).toInt()
+                    Text(text = "${scaled / 10}.${kotlin.math.abs(scaled % 10)}倍")
                 }
             )
 

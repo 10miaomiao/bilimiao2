@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.dp
 import bilimiao.bilimiao_compose.generated.resources.Res
 import bilimiao.bilimiao_compose.generated.resources.bili_fail_img
 import org.jetbrains.compose.resources.painterResource
-import java.net.UnknownHostException
 
 @Composable
 fun BiliFailBox(
@@ -28,9 +27,15 @@ fun BiliFailBox(
     val message = remember(e) {
         when (e) {
             is String -> e
-            is UnknownHostException -> "无法连接到御坂网络"
-//            is JsonSyntaxException -> "数据解析失败: $e"
-            is Exception -> e.message ?: e.toString()
+            is Exception -> {
+                if (e::class.simpleName == "UnknownHostException" ||
+                    e.message?.contains("Unable to resolve host", ignoreCase = true) == true
+                ) {
+                    "无法连接到御坂网络"
+                } else {
+                    e.message ?: e.toString()
+                }
+            }
             else -> e.toString()
         }
     }

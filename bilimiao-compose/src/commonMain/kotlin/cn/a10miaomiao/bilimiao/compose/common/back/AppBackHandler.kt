@@ -5,6 +5,7 @@ import cn.a10miaomiao.bilimiao.compose.base.BottomSheetState
 import cn.a10miaomiao.bilimiao.compose.common.navigation.PageNavigation
 import com.a10miaomiao.bilimiao.comm.delegate.player.BasePlayerDelegate
 import com.a10miaomiao.bilimiao.comm.toast.GlobalToaster
+import kotlin.time.Clock
 
 /**
  * 应用级返回处理
@@ -147,7 +148,7 @@ class AppBackHandler(
      * 两次返回退出播放：第一次提示，第二次关闭播放器
      */
     private fun handleExitPlayerBackPressed() {
-        val now = System.currentTimeMillis()
+        val now = Clock.System.now().toEpochMilliseconds()
         if (now - lastExitPlayerTime > EXIT_CONFIRM_INTERVAL) {
             GlobalToaster.show("再按一次退出播放")
             lastExitPlayerTime = now
@@ -161,7 +162,7 @@ class AppBackHandler(
      * 两次返回退出应用：第一次提示，第二次退出
      */
     private fun handleExitAppBackPressed() {
-        val now = System.currentTimeMillis()
+        val now = Clock.System.now().toEpochMilliseconds()
         if (now - lastExitAppTime > EXIT_CONFIRM_INTERVAL) {
             GlobalToaster.show("再按一次退出bilimiao")
             lastExitAppTime = now

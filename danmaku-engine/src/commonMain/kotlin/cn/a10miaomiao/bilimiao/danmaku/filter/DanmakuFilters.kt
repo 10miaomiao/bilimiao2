@@ -7,8 +7,8 @@ import cn.a10miaomiao.bilimiao.danmaku.model.DanmakuTimer
 import cn.a10miaomiao.bilimiao.danmaku.model.Duration
 import cn.a10miaomiao.bilimiao.danmaku.model.IDanmakus
 import cn.a10miaomiao.bilimiao.danmaku.platform.PlatformClock
-import java.util.LinkedHashMap
-import java.util.TreeMap
+import cn.a10miaomiao.bilimiao.danmaku.platform.PlatformLock
+import cn.a10miaomiao.bilimiao.danmaku.platform.platformSynchronized
 
 /**
  * 弹幕过滤器管理
@@ -69,21 +69,28 @@ class DanmakuFilters {
      */
     class TypeDanmakuFilter : BaseDanmakuFilter<List<Int>>() {
 
-        private val mFilterTypes: MutableList<Int> = java.util.Collections.synchronizedList(mutableListOf<Int>())
+        private val mFilterTypesLock = PlatformLock()
+        private val mFilterTypes: MutableList<Int> = mutableListOf()
 
         fun enableType(type: Int) {
-            if (!mFilterTypes.contains(type)) {
-                mFilterTypes.add(type)
+            platformSynchronized(mFilterTypesLock) {
+                if (!mFilterTypes.contains(type)) {
+                    mFilterTypes.add(type)
+                }
             }
         }
 
         fun disableType(type: Int) {
-            mFilterTypes.remove(type)
+            platformSynchronized(mFilterTypesLock) {
+                mFilterTypes.remove(type)
+            }
         }
 
         override fun filter(danmaku: BaseDanmaku, index: Int, totalsizeInScreen: Int,
                             timer: DanmakuTimer?, fromCachingTask: Boolean, config: DanmakuContext): Boolean {
-            val filtered = mFilterTypes.contains(danmaku.getType())
+            val filtered = platformSynchronized(mFilterTypesLock) {
+                mFilterTypes.contains(danmaku.getType())
+            }
             if (filtered) {
                 danmaku.mFilterParam = danmaku.mFilterParam or FILTER_TYPE_TYPE
             }
@@ -100,7 +107,9 @@ class DanmakuFilters {
         }
 
         override fun reset() {
-            mFilterTypes.clear()
+            platformSynchronized(mFilterTypesLock) {
+                mFilterTypes.clear()
+            }
         }
     }
 
@@ -109,6 +118,7 @@ class DanmakuFilters {
      */
     class QuantityDanmakuFilter : BaseDanmakuFilter<Int>() {
 
+        private val lock = PlatformLock()
         private var mMaximumSize = -1
         private var mLastSkipped: BaseDanmaku? = null
         private var mFilterFactor = 1f
@@ -141,15 +151,15 @@ class DanmakuFilters {
             return false
         }
 
-        @Synchronized
         override fun filter(danmaku: BaseDanmaku, index: Int, totalsizeInScreen: Int,
-                            timer: DanmakuTimer?, fromCachingTask: Boolean, config: DanmakuContext): Boolean {
-            val filtered = needFilter(danmaku, index, totalsizeInScreen, timer, fromCachingTask, config)
-            if (filtered) {
-                danmaku.mFilterParam = danmaku.mFilterParam or FILTER_TYPE_QUANTITY
+                            timer: DanmakuTimer?, fromCachingTask: Boolean, config: DanmakuContext): Boolean =
+            platformSynchronized(lock) {
+                val filtered = needFilter(danmaku, index, totalsizeInScreen, timer, fromCachingTask, config)
+                if (filtered) {
+                    danmaku.mFilterParam = danmaku.mFilterParam or FILTER_TYPE_QUANTITY
+                }
+                filtered
             }
-            return filtered
-        }
 
         override fun setData(data: Int?) {
             reset()
@@ -160,9 +170,10 @@ class DanmakuFilters {
             }
         }
 
-        @Synchronized
         override fun reset() {
-            mLastSkipped = null
+            platformSynchronized(lock) {
+                mLastSkipped = null
+            }
         }
 
         override fun clear() {
@@ -175,18 +186,18 @@ class DanmakuFilters {
      */
     class ElapsedTimeFilter : BaseDanmakuFilter<Any>() {
 
+        private val lock = PlatformLock()
         private val mMaxTime = 20L // 绘制超过20ms就跳过，默认保持接近50fps
 
-        @Synchronized
         private fun needFilter(danmaku: BaseDanmaku, orderInScreen: Int,
                                totalsizeInScreen: Int, timer: DanmakuTimer?,
-                               fromCachingTask: Boolean): Boolean {
+                               fromCachingTask: Boolean): Boolean = platformSynchronized(lock) {
             if (timer == null || !danmaku.isRenderOutside()) {
-                return false
+                return@platformSynchronized false
             }
 
             val elapsedTime = PlatformClock.uptimeMillis() - timer.currMillisecond
-            return elapsedTime >= mMaxTime
+            elapsedTime >= mMaxTime
         }
 
         override fun filter(danmaku: BaseDanmaku, index: Int, totalsizeInScreen: Int,
@@ -202,8 +213,9 @@ class DanmakuFilters {
             reset()
         }
 
-        @Synchronized
-        override fun reset() {}
+        override fun reset() {
+            platformSynchronized(lock) {}
+        }
 
         override fun clear() {
             reset()
@@ -333,6 +345,7 @@ class DanmakuFilters {
      */
     class DuplicateMergingFilter : BaseDanmakuFilter<Unit>() {
 
+        private val lock = PlatformLock()
         private val blockedDanmakus: IDanmakus = Danmakus(IDanmakus.ST_BY_LIST)
         private val currentDanmakus: LinkedHashMap<String, BaseDanmaku> = LinkedHashMap()
         private val passedDanmakus: IDanmakus = Danmakus(IDanmakus.ST_BY_LIST)
@@ -377,30 +390,29 @@ class DanmakuFilters {
             }
         }
 
-        @Synchronized
         fun needFilter(danmaku: BaseDanmaku, index: Int, totalsizeInScreen: Int,
-                       timer: DanmakuTimer?, fromCachingTask: Boolean): Boolean {
+                       timer: DanmakuTimer?, fromCachingTask: Boolean): Boolean = platformSynchronized(lock) {
             removeTimeoutDanmakus(blockedDanmakus, 2)
             removeTimeoutDanmakus(passedDanmakus, 2)
             removeTimeoutDanmakus(currentDanmakus, 3)
             if (blockedDanmakus.contains(danmaku) && !danmaku.isRenderOutside()) {
-                return true
+                return@platformSynchronized true
             }
             if (passedDanmakus.contains(danmaku)) {
-                return false
+                return@platformSynchronized false
             }
             val text = danmaku.text?.toString()
             if (currentDanmakus.containsKey(text)) {
                 currentDanmakus[text!!] = danmaku
                 blockedDanmakus.removeItem(danmaku)
                 blockedDanmakus.addItem(danmaku)
-                return true
+                return@platformSynchronized true
             } else {
                 if (text != null) {
                     currentDanmakus[text] = danmaku
                 }
                 passedDanmakus.addItem(danmaku)
-                return false
+                return@platformSynchronized false
             }
         }
 
@@ -415,11 +427,12 @@ class DanmakuFilters {
 
         override fun setData(data: Unit?) {}
 
-        @Synchronized
         override fun reset() {
-            passedDanmakus.clear()
-            blockedDanmakus.clear()
-            currentDanmakus.clear()
+            platformSynchronized(lock) {
+                passedDanmakus.clear()
+                blockedDanmakus.clear()
+                currentDanmakus.clear()
+            }
         }
 
         override fun clear() {
@@ -489,24 +502,33 @@ class DanmakuFilters {
 
     val filterException = Exception("not support this filter tag")
 
-    private val filters: MutableMap<String, IDanmakuFilter<*>> =
-        java.util.Collections.synchronizedSortedMap(TreeMap())
-    private val filtersSecondary: MutableMap<String, IDanmakuFilter<*>> =
-        java.util.Collections.synchronizedSortedMap(TreeMap())
+    private val filtersLock = PlatformLock()
+    private val filters: MutableMap<String, IDanmakuFilter<*>> = mutableMapOf()
+    private val filtersSecondary: MutableMap<String, IDanmakuFilter<*>> = mutableMapOf()
 
     private var mFilterArray: Array<IDanmakuFilter<*>?> = arrayOfNulls(0)
     private var mFilterArraySecondary: Array<IDanmakuFilter<*>?> = arrayOfNulls(0)
 
+    private fun rebuildPrimaryArray() {
+        mFilterArray = filters.entries.sortedBy { it.key }.map { it.value }.toTypedArray()
+    }
+
+    private fun rebuildSecondaryArray() {
+        mFilterArraySecondary = filtersSecondary.entries.sortedBy { it.key }.map { it.value }.toTypedArray()
+    }
+
     fun get(tag: String): IDanmakuFilter<*> = get(tag, true)
 
     fun get(tag: String, primary: Boolean): IDanmakuFilter<*> {
-        val f = if (primary) filters[tag] else filtersSecondary[tag]
+        val f = platformSynchronized(filtersLock) {
+            if (primary) filters[tag] else filtersSecondary[tag]
+        }
         return f ?: registerFilter(tag, primary)
     }
 
     fun registerFilter(tag: String): IDanmakuFilter<*> = registerFilter(tag, true)
 
-    fun registerFilter(tag: String, primary: Boolean): IDanmakuFilter<*> {
+    fun registerFilter(tag: String, primary: Boolean): IDanmakuFilter<*> = platformSynchronized(filtersLock) {
         var filter = filters[tag]
         if (filter == null) {
             filter = when (tag) {
@@ -523,24 +545,22 @@ class DanmakuFilters {
                 else -> throwFilterException()
             }
         }
-        if (filter == null) {
-            throwFilterException()
-            throw filterException
-        }
         filter.setData(null)
         if (primary) {
             filters[tag] = filter
-            mFilterArray = filters.values.toTypedArray()
+            rebuildPrimaryArray()
         } else {
             filtersSecondary[tag] = filter
-            mFilterArraySecondary = filtersSecondary.values.toTypedArray()
+            rebuildSecondaryArray()
         }
-        return filter
+        filter
     }
 
     fun registerFilter(filter: BaseDanmakuFilter<*>) {
-        filters["${TAG_PRIMARY_CUSTOM_FILTER}_${filter.hashCode()}"] = filter
-        mFilterArray = filters.values.toTypedArray()
+        platformSynchronized(filtersLock) {
+            filters["${TAG_PRIMARY_CUSTOM_FILTER}_${filter.hashCode()}"] = filter
+            rebuildPrimaryArray()
+        }
     }
 
     fun unregisterFilter(tag: String) {
@@ -548,20 +568,24 @@ class DanmakuFilters {
     }
 
     fun unregisterFilter(tag: String, primary: Boolean) {
-        val f = if (primary) filters.remove(tag) else filtersSecondary.remove(tag)
-        if (f != null) {
-            f.clear()
-            if (primary) {
-                mFilterArray = filters.values.toTypedArray()
-            } else {
-                mFilterArraySecondary = filtersSecondary.values.toTypedArray()
+        platformSynchronized(filtersLock) {
+            val f = if (primary) filters.remove(tag) else filtersSecondary.remove(tag)
+            if (f != null) {
+                f.clear()
+                if (primary) {
+                    rebuildPrimaryArray()
+                } else {
+                    rebuildSecondaryArray()
+                }
             }
         }
     }
 
     fun unregisterFilter(filter: BaseDanmakuFilter<*>) {
-        filters.remove("${TAG_PRIMARY_CUSTOM_FILTER}_${filter.hashCode()}")
-        mFilterArray = filters.values.toTypedArray()
+        platformSynchronized(filtersLock) {
+            filters.remove("${TAG_PRIMARY_CUSTOM_FILTER}_${filter.hashCode()}")
+            rebuildPrimaryArray()
+        }
     }
 
     /**

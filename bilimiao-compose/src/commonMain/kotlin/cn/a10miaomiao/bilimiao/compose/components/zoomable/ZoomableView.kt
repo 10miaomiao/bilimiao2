@@ -246,7 +246,7 @@ suspend fun PointerInputScope.detectTransformGestures(
         var lockedToPanZoom = false
 
         awaitFirstDown(requireUnconsumed = false)
-        val t0 = System.currentTimeMillis()
+        val t0 = kotlin.time.Clock.System.now().toEpochMilliseconds()
         var releasedEvent: PointerEvent? = null
         var moveCount = 0
         // 这里开始事件
@@ -299,7 +299,7 @@ suspend fun PointerInputScope.detectTransformGestures(
             }
         } while (!canceled && event.changes.fastAny { it.pressed })
 
-        var t1 = System.currentTimeMillis()
+        var t1 = kotlin.time.Clock.System.now().toEpochMilliseconds()
         val dt = t1 - t0
         val dlt = t1 - lastReleaseTime
 

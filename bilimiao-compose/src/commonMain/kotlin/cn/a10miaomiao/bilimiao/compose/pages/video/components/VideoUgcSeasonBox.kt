@@ -34,7 +34,6 @@ import cn.a10miaomiao.bilimiao.compose.pages.video.VideoDetailViewModel
 import com.a10miaomiao.bilimiao.comm.store.PlayListStore
 import com.a10miaomiao.bilimiao.comm.store.PlayerStore
 import com.a10miaomiao.bilimiao.comm.utils.miaoLogger
-import okhttp3.internal.toLongOrDefault
 import org.kodein.di.compose.rememberInstance
 
 @Composable
@@ -107,7 +106,7 @@ fun VideoUgcSeasonBox(
                         state = listState,
                     ) {
                         val currentAid = arc.aid
-                        val playAid = playerState.aid.toLongOrDefault(0L)
+                        val playAid = playerState.aid.toLongOrNull() ?: 0L
                         if (ugcSeason.sections.size > 1) {
                             for (s in ugcSeason.sections) {
                                 item(

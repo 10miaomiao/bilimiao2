@@ -1,6 +1,6 @@
 [versions]
 agp = "9.1.1"
-kotlin = "2.3.20"
+kotlin = "2.4.21"
 composeMultiplatform = "1.12.0"
 # jetpack
 core = "1.13.1"
@@ -21,8 +21,9 @@ serialization = "1.7.3"
 kotlinxDatetime = "0.8.0"
 kotlinxCoroutines = "1.9.0"
 # third party
-kodeinDi = "7.12.0"
+kodeinDi = "7.25.0"
 okhttp = "4.10.0"
+ktor = "3.1.2"
 pbandk = "0.16.0"
 # database
 room = "2.7.0"
@@ -98,6 +99,8 @@ kodein-di-core = { group = "org.kodein.di", name = "kodein-di", version.ref = "k
 kodein-di-compose = { group = "org.kodein.di", name = "kodein-di-framework-compose", version.ref = "kodeinDi" }
 # network
 okhttp3 = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
+ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
+ktor-client-okhttp = { group = "io.ktor", name = "ktor-client-okhttp", version.ref = "ktor" }
 pbandk-runtime = { group = "pro.streem.pbandk", name = "pbandk-runtime", version.ref = "pbandk" }
 pbandk-genlib = { group="pro.streem.pbandk", name="protoc-gen-pbandk-lib", version.ref = "pbandk" }
 # database
@@ -114,6 +117,7 @@ geetest-sensebot = { group = "com.geetest.sensebot", name = "sensebot", version 
 # compose additional
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
+coil-network-ktor3 = { group = "io.coil-kt.coil3", name = "coil-network-ktor3", version.ref = "coil" }
 coil-gif = { group = "io.coil-kt.coil3", name = "coil-gif", version.ref = "coil" }
 qrose = { group = "io.github.alexzhirkevich", name = "qrose", version.ref = "qrose" }
 compose-preference = { group = "me.zhanghai.compose.preference", name = "preference", version.ref = "composePreference" }

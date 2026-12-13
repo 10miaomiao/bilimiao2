@@ -8,7 +8,6 @@ import com.a10miaomiao.bilimiao.comm.delegate.player.entity.PlayerSourceIds
 import com.a10miaomiao.bilimiao.comm.delegate.player.entity.PlayerSourceInfo
 import com.a10miaomiao.bilimiao.comm.delegate.player.entity.SubtitleSourceInfo
 import com.a10miaomiao.bilimiao.comm.miao.MiaoJson
-import java.io.File
 
 open class LocalPlayerSource(
     val entryDirPath: String,
@@ -37,23 +36,20 @@ open class LocalPlayerSource(
             it.duration = duration
         }
 
-        val videoDirPath = entryDirPath + "/" + entry.type_tag
-        val videoDir = File(videoDirPath)
-        if (!videoDir.exists() || !videoDir.isDirectory) {
+        val videoDirPath = "$entryDirPath/${entry.type_tag}"
+        if (!localDirExists(videoDirPath)) {
             return emptyPlayerSourceInfo
         }
-        val videoIndexJsonFile = File(videoDirPath, "index.json")
-        if (!videoIndexJsonFile.exists()) {
+        val videoIndexJsonPath = "$videoDirPath/index.json"
+        if (!localFileExists(videoIndexJsonPath)) {
             return emptyPlayerSourceInfo
         }
-        val videoIndexJson = videoIndexJsonFile.readText()
+        val videoIndexJson = localReadText(videoIndexJsonPath)
         if (entry.media_type == 1) {
             val mediaInfo = MiaoJson.fromJson<BiliDownloadMediaFileInfo.Type1>(videoIndexJson)
-            val videoFile = File(
-                videoDir, "0" + "." + mediaInfo.format
-            )
-            if (videoFile.exists()) {
-                val url = videoFile.toFileUri()
+            val videoFilePath = "$videoDirPath/0.${mediaInfo.format}"
+            if (localFileExists(videoFilePath)) {
+                val url = localPathToFileUri(videoFilePath)
                 return PlayerSourceInfo().also {
                     it.url = url
                     it.quality = 0
@@ -65,11 +61,11 @@ open class LocalPlayerSource(
             }
         } else {
             val mediaInfo = MiaoJson.fromJson<BiliDownloadMediaFileInfo.Type2>(videoIndexJson)
-            val videoFile = File(videoDir, "video.m4s")
-            val audioFile = File(videoDir, "audio.m4s")
-            val url = videoFile.toFileUri()
-            if (audioFile.exists()) {
-                val audioUrl = audioFile.toFileUri()
+            val videoFilePath = "$videoDirPath/video.m4s"
+            val audioFilePath = "$videoDirPath/audio.m4s"
+            val url = localPathToFileUri(videoFilePath)
+            if (localFileExists(audioFilePath)) {
+                val audioUrl = localPathToFileUri(audioFilePath)
                 val mergingUrl = "[local-merging]\n$url\n$audioUrl"
                 return PlayerSourceInfo().also {
                     it.height = mediaInfo.video[0].height
@@ -104,31 +100,14 @@ open class LocalPlayerSource(
     override suspend fun getSubtitles(): List<SubtitleSourceInfo> = emptyList()
 
     override suspend fun getLocalDanmakuXmlBytes(): ByteArray? {
-        val danmakuFile = File(entryDirPath, "danmaku.xml")
-        if (!danmakuFile.exists()) return null
-        return runCatching { danmakuFile.readBytes() }.getOrNull()
+        val danmakuPath = "$entryDirPath/danmaku.xml"
+        if (!localFileExists(danmakuPath)) return null
+        return runCatching { localReadBytes(danmakuPath) }.getOrNull()
     }
 
     private fun getEntryFileInfo(): BiliDownloadEntryInfo {
-        val entryJsonFile = File(entryDirPath, "entry.json")
-        return MiaoJson.fromJson(entryJsonFile.readText())
-    }
-}
-
-/**
- * 将 [File] 转为 mpv 可识别的 file URI。
- *
- * Windows 上 [File.toURI] 返回 `file:/C:/...`（单斜杠），
- * 而 mpv 期望标准的 `file:///C:/...`（三斜杠）。
- * 此函数统一补全为三斜杠格式，跨平台安全。
- */
-private fun File.toFileUri(): String {
-    val uri = toURI().toString()
-    // file:/C:/... → file:///C:/...
-    return if (uri.startsWith("file:/") && !uri.startsWith("file://")) {
-        "file:///" + uri.removePrefix("file:/")
-    } else {
-        uri
+        val entryJsonPath = "$entryDirPath/entry.json"
+        return MiaoJson.fromJson(localReadText(entryJsonPath))
     }
 }
 

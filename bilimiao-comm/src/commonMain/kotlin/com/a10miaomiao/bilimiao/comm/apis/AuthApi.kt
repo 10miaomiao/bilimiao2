@@ -8,7 +8,6 @@ import com.a10miaomiao.bilimiao.comm.network.ApiHelper.BILI_APP_VERSION
 import com.a10miaomiao.bilimiao.comm.network.BiliApiService
 import com.a10miaomiao.bilimiao.comm.network.MiaoHttp
 import com.a10miaomiao.bilimiao.comm.utils.RSAUtil
-import java.util.*
 
 class AuthApi {
 

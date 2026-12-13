@@ -1,5 +1,6 @@
 package cn.a10miaomiao.bilimiao.danmaku.model
 
+import cn.a10miaomiao.bilimiao.danmaku.platform.PlatformLock
 import cn.a10miaomiao.bilimiao.danmaku.util.DanmakuUtils
 
 /**
@@ -43,7 +44,7 @@ interface IDanmakus {
     fun getCollection(): Collection<BaseDanmaku>
     fun forEachSync(consumer: Consumer<in BaseDanmaku, *>)
     fun forEach(consumer: Consumer<in BaseDanmaku, *>)
-    fun obtainSynchronizer(): Any
+    fun obtainSynchronizer(): PlatformLock
 
     open class BaseComparator(
         protected var mDuplicateMergingEnable: Boolean

@@ -2,12 +2,10 @@ package com.a10miaomiao.bilimiao.comm.network
 
 import com.a10miaomiao.bilimiao.comm.BilimiaoCommCore
 import com.a10miaomiao.bilimiao.comm.platform.PlatformProviders
-import java.io.UnsupportedEncodingException
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
-import java.security.NoSuchAlgorithmException
-import java.util.*
+import com.a10miaomiao.bilimiao.comm.utils.md5Bytes
+import kotlin.time.Clock
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 /**
  * Created by 10喵喵 on 2017/4/9.
@@ -53,14 +51,15 @@ object ApiHelper {
         """.trimMargin().replace("\n", "")
 
 
-    fun getTimeSpan() = Date().time / 1000
+    fun getTimeSpan() = Clock.System.now().epochSeconds
 
     /**
      * 获得一个UUID
      * @return String UUID
      */
+    @OptIn(ExperimentalUuidApi::class)
     fun getUUID(): String {
-        return UUID.randomUUID().toString().replace("-", "")
+        return Uuid.random().toHexString()
     }
 
     fun generateBuvid(): String {
@@ -84,23 +83,19 @@ object ApiHelper {
     }
 
     fun getMD5(info: String): String {
-        try {
-            val md5 = MessageDigest.getInstance("MD5")
-            md5.update(info.toByteArray())
-            val encryption = md5.digest()
-            val strBuf = StringBuffer()
-            for (i in 0 until encryption.size) {
-                if (Integer.toHexString(0xff and encryption[i].toInt()).length == 1) {
-                    strBuf.append("0").append(Integer.toHexString(0xff and encryption[i].toInt()))
-                } else {
-                    strBuf.append(Integer.toHexString(0xff and encryption[i].toInt()))
+        return try {
+            val encryption = md5Bytes(info.encodeToByteArray())
+            val sb = StringBuilder(encryption.size * 2)
+            for (b in encryption) {
+                val hex = (0xff and b.toInt()).toString(16)
+                if (hex.length == 1) {
+                    sb.append('0')
                 }
+                sb.append(hex)
             }
-            return strBuf.toString()
-        } catch (e: NoSuchAlgorithmException) {
-            return ""
-        } catch (e: UnsupportedEncodingException) {
-            return ""
+            sb.toString()
+        } catch (_: Exception) {
+            ""
         }
     }
 
@@ -112,7 +107,7 @@ object ApiHelper {
     fun urlencode(params: Map<String, String?>, isSort: Boolean = false): String {
         return params.map {
             if (it.key.isNotBlank() && !it.value.isNullOrBlank()) {
-                "${it.key}=${URLEncoder.encode(it.value, "UTF-8")}"
+                "${it.key}=${urlEncodeUtf8(it.value!!)}"
             } else {
                 ""
             }
@@ -125,6 +120,30 @@ object ApiHelper {
                 joinToString("&")
             }
         }
+    }
+
+    private fun urlEncodeUtf8(value: String): String {
+        val bytes = value.encodeToByteArray()
+        val sb = StringBuilder(bytes.size)
+        val hexChars = "0123456789ABCDEF"
+        for (b in bytes) {
+            val c = b.toInt() and 0xFF
+            when {
+                c in 'a'.code..'z'.code ||
+                    c in 'A'.code..'Z'.code ||
+                    c in '0'.code..'9'.code ||
+                    c == '-'.code || c == '_'.code || c == '.'.code || c == '*'.code -> {
+                    sb.append(c.toChar())
+                }
+                c == ' '.code -> sb.append('+')
+                else -> {
+                    sb.append('%')
+                    sb.append(hexChars[(c ushr 4) and 0x0F])
+                    sb.append(hexChars[c and 0x0F])
+                }
+            }
+        }
+        return sb.toString()
     }
 
     fun addAccessKeyAndMidToParams(params: MutableMap<String, String?>){

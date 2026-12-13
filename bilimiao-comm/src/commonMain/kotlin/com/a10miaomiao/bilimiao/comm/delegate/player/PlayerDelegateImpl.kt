@@ -28,6 +28,7 @@ import com.a10miaomiao.bilimiao.comm.delegate.player.entity.SubtitleItem
 import com.a10miaomiao.bilimiao.comm.delegate.player.entity.SubtitleSourceInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
@@ -365,9 +366,9 @@ class PlayerDelegateImpl(
                         // [dash-mpd] 格式：音频轨已写入 MPD（见 DashSource），无需外部音频声明
                         setExternalAudioTrack(player, resolved.videoUrl, null, headers)
                         // 将 MPD XML 写入临时文件播放（playWhenReady=false，起播统一交给下方逻辑）
-                        val mpdFile = createTempMpdFile(resolved.mpdContent!!)
-                        if (mpdFile != null) {
-                            player.playUri(mpdFile.absolutePath, playWhenReady = false)
+                        val mpdPath = createTempMpdFile(resolved.mpdContent!!)
+                        if (mpdPath != null) {
+                            player.playUri(mpdPath, playWhenReady = false)
                         } else {
                             player.setMediaData(UriMediaData(resolved.videoUrl, headers))
                         }
@@ -488,11 +489,11 @@ class PlayerDelegateImpl(
     /**
      * 将 MPD XML 内容写入临时文件（平台特定实现）
      */
-    private fun createTempMpdFile(mpdXml: String): java.io.File? {
+    private fun createTempMpdFile(mpdXml: String): String? {
         return try {
-            val tempFile = java.io.File.createTempFile("bilimiao_dash_", ".mpd")
-            tempFile.writeText(mpdXml)
-            tempFile
+            val fileName = "bilimiao_dash_temp.mpd"
+            com.a10miaomiao.bilimiao.comm.platform.PlatformProviders.context.writeFileText(fileName, mpdXml)
+            "${com.a10miaomiao.bilimiao.comm.platform.PlatformProviders.context.filesDirPath}/$fileName"
         } catch (e: Exception) {
             e.printStackTrace()
             null
@@ -878,10 +879,12 @@ class PlayerDelegateImpl(
             val seconds = ms / 1000
             val minutes = seconds / 60
             val hours = minutes / 60
+            val m = (minutes % 60).toString().padStart(2, '0')
+            val s = (seconds % 60).toString().padStart(2, '0')
             return if (hours > 0) {
-                "%d:%02d:%02d".format(hours, minutes % 60, seconds % 60)
+                "$hours:$m:$s"
             } else {
-                "%02d:%02d".format(minutes % 60, seconds % 60)
+                "$m:$s"
             }
         }
     }

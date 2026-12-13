@@ -18,7 +18,7 @@ open class FTDanmaku(duration: Duration) : BaseDanmaku() {
 
     override fun layout(displayer: IDisplayer, x: Float, y: Float) {
         if (mTimer != null) {
-            val elapsed = mTimer!!.currMillisecond - getRenderStartTime()
+            val elapsed = mTimer!!.currMillisecond - renderStartTime
             if (elapsed > 0 && elapsed < getDuration()) {
                 if (!isShown()) {
                     this.x = getCenterLeft(displayer)

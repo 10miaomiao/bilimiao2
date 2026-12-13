@@ -12,11 +12,11 @@ import com.a10miaomiao.bilimiao.comm.platform.PlatformProviders
 import com.a10miaomiao.bilimiao.comm.store.base.BaseStore
 import com.a10miaomiao.bilimiao.comm.toast.GlobalToaster
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.kodein.di.DI
 import org.kodein.di.instance
-import java.io.File
 
 class UserStore(override val di: DI) :
     ViewModel(), BaseStore<UserStore.State>, UserStateProvider {
@@ -65,29 +65,25 @@ class UserStore(override val di: DI) :
     }
 
     private fun seveUserInfo(userInfo: UserInfo?) {
-        val file = File(PlatformProviders.context.filesDir, "user.data")
         if (userInfo != null) {
             val jsonStr = MiaoJson.toJson(userInfo)
-            file.writeText(jsonStr)
+            PlatformProviders.context.writeFileText("user.data", jsonStr)
         } else {
-            file.delete()
+            PlatformProviders.context.deleteFile("user.data")
         }
     }
 
     private fun readUserInfo() {
         try {
-            val file = File(PlatformProviders.context.filesDir, "user.data")
-            if (file.exists()) {
-                val jsonStr = file.readText()
+            val jsonStr = PlatformProviders.context.readFileText("user.data")
+            if (jsonStr != null) {
                 val localInfo = MiaoJson.fromJson<UserInfo>(jsonStr)
                 setState {
                     info = localInfo
                 }
-            } else {
-                null
             }
         } catch (e: Exception) {
-            null
+            // 忽略损坏缓存
         }
     }
 

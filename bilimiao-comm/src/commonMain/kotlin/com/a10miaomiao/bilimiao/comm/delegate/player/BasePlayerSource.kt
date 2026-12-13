@@ -10,6 +10,7 @@ import com.a10miaomiao.bilimiao.comm.delegate.player.source.ResolvedSourceUrls
 import com.a10miaomiao.bilimiao.comm.delegate.player.source.SmartSourceSelector
 import com.a10miaomiao.bilimiao.comm.delegate.player.source.SourceUrlSet
 import com.a10miaomiao.bilimiao.comm.network.BiliApiService
+import com.a10miaomiao.bilimiao.comm.network.MiaoHttp.Companion.bytes
 import com.a10miaomiao.bilimiao.comm.proxy.ProxyServerInfo
 import com.a10miaomiao.bilimiao.comm.utils.CompressionTools
 
@@ -60,8 +61,7 @@ abstract class BasePlayerSource() : DanmakuProvider {
     override suspend fun getDanmakuParser(): cn.a10miaomiao.bilimiao.danmaku.parser.BaseDanmakuParser? {
         return try {
             val res = BiliApiService.playerAPI.getDanmakuList(id).awaitCall()
-            val body = res.body ?: return null
-            val xmlBytes = CompressionTools.decompressXML(body.bytes())
+            val xmlBytes = CompressionTools.decompressXML(res.bytes())
             val dataSource = object : IDataSource<ByteArray> {
                 override fun data() = xmlBytes
                 override fun release() {}

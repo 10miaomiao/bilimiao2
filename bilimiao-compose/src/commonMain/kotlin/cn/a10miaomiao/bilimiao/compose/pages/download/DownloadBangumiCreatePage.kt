@@ -37,6 +37,7 @@ import com.a10miaomiao.bilimiao.comm.network.MiaoHttp.Companion.json
 import com.a10miaomiao.bilimiao.comm.store.UserStore
 import com.a10miaomiao.bilimiao.comm.toast.GlobalToaster
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -221,7 +222,7 @@ internal class DownloadBangumiCreatePageViewModel(
         episode: EpisodeInfo,
     ) {
         val qualityInfo = acceptQuality.value
-        val currentTime = System.currentTimeMillis()
+        val currentTime = kotlin.time.Clock.System.now().toEpochMilliseconds()
         val source = BiliDownloadEntryInfo.SourceInfo(
             av_id = episode.aid.toLong(),
             cid = episode.cid.toLong(),

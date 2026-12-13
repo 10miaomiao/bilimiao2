@@ -1,117 +1,97 @@
 package com.a10miaomiao.bilimiao.comm.network
 
 import com.a10miaomiao.bilimiao.comm.BilimiaoCommCore
-import com.a10miaomiao.bilimiao.comm.platform.PlatformProviders
 import com.a10miaomiao.bilimiao.comm.miao.MiaoJson
+import com.a10miaomiao.bilimiao.comm.platform.PlatformProviders
 import com.a10miaomiao.bilimiao.comm.utils.miaoLogger
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.serialization.DeserializationStrategy
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.serializer
-import okhttp3.*
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.IOException
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import io.ktor.client.HttpClient
+import io.ktor.client.request.header
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.content.ByteArrayContent
+import io.ktor.http.content.TextContent
 
 class MiaoHttp(var url: String? = null) {
-    private var client = OkHttpClient()
-    private val requestBuilder = Request.Builder()
     val headers = mutableMapOf<String, String>()
     var method = GET
 
-    var body: RequestBody? = null
+    var body: ByteArray? = null
+    var bodyContentType: ContentType = ContentType.Application.OctetStream
     var formBody: Map<String, String?>? = null
-
-    private fun buildRequest(): Request {
-        requestBuilder.addHeader("User-Agent", ApiHelper.USER_AGENT)
-        requestBuilder.addHeader("Referer", ApiHelper.REFERER)
-        requestBuilder.addHeader("buvid", BilimiaoCommCore.instance.getBilibiliBuvid())
-        if (url?.let { "bilibili.com" in it } == true) {
-            requestBuilder.addHeader("env", "prod")
-            requestBuilder.addHeader("app-key", "android_hd")
-            BilimiaoCommCore.instance.loginInfo?.token_info?.let{
-                requestBuilder.addHeader("x-bili-mid", it.mid.toString())
-            }
-        }
-        val cookie = getCookie(url)
-        if (!cookie.isNullOrBlank()) {
-            requestBuilder.addHeader("Cookie", cookie)
-        }
-        for (key in headers.keys) {
-            requestBuilder.addHeader(key, headers[key]!!)
-        }
-
-        if (body == null && formBody != null) {
-            val bodyStr = ApiHelper.urlencode(formBody!!)
-            body = bodyStr.toRequestBody(
-                "application/x-www-form-urlencoded".toMediaType()
-            )
-        }
-        val req = requestBuilder.method(method, body)
-            .url(url!!)
-            .build()
-        return req
-    }
-
-    fun call(): Response {
-        val req = buildRequest()
-        return client.newCall(req).execute()
-    }
 
     private fun getCookie(url: String?): String {
         return url?.let { PlatformProviders.cookieProvider.getCookie(it) } ?: ""
     }
 
-    suspend fun awaitCall(): Response{
+    suspend fun awaitCall(): HttpResponse {
+        val targetUrl = requireNotNull(url) { "MiaoHttp url must not be null" }
         miaoLogger().d(
             "method" to method,
-            "url" to url,
-            "formBody" to formBody
+            "url" to targetUrl,
+            "formBody" to formBody,
         )
-        return suspendCancellableCoroutine { continuation ->
-            val req = buildRequest()
-            val call = client.newCall(req)
-            continuation.invokeOnCancellation {
-                call.cancel()
+        return client.request(targetUrl) {
+            this.method = when (this@MiaoHttp.method.uppercase()) {
+                POST -> HttpMethod.Post
+                "PUT" -> HttpMethod.Put
+                "DELETE" -> HttpMethod.Delete
+                "PATCH" -> HttpMethod.Patch
+                "HEAD" -> HttpMethod.Head
+                else -> HttpMethod.Get
             }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    continuation.resumeWithException(e)
+            header(HttpHeaders.UserAgent, ApiHelper.USER_AGENT)
+            header(HttpHeaders.Referrer, ApiHelper.REFERER)
+            header("buvid", BilimiaoCommCore.instance.getBilibiliBuvid())
+            if ("bilibili.com" in targetUrl) {
+                header("env", "prod")
+                header("app-key", "android_hd")
+                BilimiaoCommCore.instance.loginInfo?.token_info?.let {
+                    header("x-bili-mid", it.mid.toString())
                 }
-                override fun onResponse(call: Call, response: Response) {
-                    continuation.resume(response)
-                }
-            })
+            }
+            val cookie = getCookie(targetUrl)
+            if (cookie.isNotBlank()) {
+                header(HttpHeaders.Cookie, cookie)
+            }
+            for ((key, value) in this@MiaoHttp.headers) {
+                header(key, value)
+            }
+
+            val rawBody = this@MiaoHttp.body
+            val form = this@MiaoHttp.formBody
+            if (rawBody != null) {
+                setBody(ByteArrayContent(rawBody, bodyContentType))
+            } else if (form != null) {
+                val bodyStr = ApiHelper.urlencode(form)
+                setBody(TextContent(bodyStr, ContentType.Application.FormUrlEncoded))
+            }
         }
     }
 
-    fun get(): Response {
-        method = GET
-        return call()
-    }
-
-    fun post(): Response {
-        method = POST
-        return call()
-    }
-
-//    fun <T> responseType<>() {
-//
-//    }
-
     companion object {
+        internal val client: HttpClient by lazy {
+            HttpClient()
+        }
 
         fun request(url: String? = null, init: (MiaoHttp.() -> Unit)? = null) = MiaoHttp(url).apply {
             init?.invoke(this)
         }
 
-        fun Response.string(): String {
-            return this.body!!.string()
+        suspend fun HttpResponse.string(): String {
+            return this.bodyAsText()
         }
 
-        inline fun <reified T> Response.json(isLog: Boolean = false): T {
+        suspend fun HttpResponse.bytes(): ByteArray {
+            return this.readRawBytes()
+        }
+
+        suspend inline fun <reified T> HttpResponse.json(isLog: Boolean = false): T {
             val jsonStr = this.string()
             if (isLog) {
                 miaoLogger() debug jsonStr
@@ -121,6 +101,5 @@ class MiaoHttp(var url: String? = null) {
 
         const val GET = "GET"
         const val POST = "POST"
-
     }
 }

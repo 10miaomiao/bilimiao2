@@ -32,81 +32,81 @@ abstract class BaseDanmaku {
     private var time: Long = 0L
 
     /** 文本 */
-    @JvmField var text: CharSequence? = null
+    var text: CharSequence? = null
 
     /** 多行文本 */
-    @JvmField var lines: Array<String>? = null
+    var lines: Array<String>? = null
 
     /** 文本颜色 */
-    @JvmField var textColor: Int = 0
+    var textColor: Int = 0
 
     /** Z轴角度 */
-    @JvmField var rotationZ: Float = 0f
+    var rotationZ: Float = 0f
 
     /** Y轴角度 */
-    @JvmField var rotationY: Float = 0f
+    var rotationY: Float = 0f
 
     /** 阴影/描边颜色 */
-    @JvmField var textShadowColor: Int = 0
+    var textShadowColor: Int = 0
 
     /** 下划线颜色, 0表示无下划线 */
-    @JvmField var underlineColor: Int = 0
+    var underlineColor: Int = 0
 
     /** 字体大小 */
-    @JvmField var textSize: Float = -1f
+    var textSize: Float = -1f
 
     /** 框的颜色, 0表示无框 */
-    @JvmField var borderColor: Int = 0
+    var borderColor: Int = 0
 
     /** 内边距(像素) */
-    @JvmField var padding: Int = 0
+    var padding: Int = 0
 
     /** 弹幕优先级, 0为低优先级, >0为高优先级不会被过滤器过滤 */
-    @JvmField var priority: Byte = 0
+    var priority: Byte = 0
 
     /** 占位宽度 */
-    @JvmField var paintWidth: Float = -1f
+    var paintWidth: Float = -1f
 
     /** 占位高度 */
-    @JvmField var paintHeight: Float = -1f
+    var paintHeight: Float = -1f
 
     /** 存活时间(毫秒) */
-    @JvmField var duration: Duration? = null
+    var duration: Duration? = null
 
     /** 索引/编号 */
-    @JvmField var index: Int = 0
+    var index: Int = 0
 
     /** 是否可见 */
-    @JvmField var visibility: Int = INVISIBLE
+    var visibility: Int = INVISIBLE
 
     /** 重置位 visible */
     private var visibleResetFlag: Int = 0
 
     /** 重置位 measure */
-    @JvmField var measureResetFlag: Int = 0
+    var measureResetFlag: Int = 0
 
     /** 是否是直播弹幕 */
-    @JvmField var isLive: Boolean = false
+    var isLive: Boolean = false
 
     /** 弹幕发布者id, 0表示游客 */
-    @JvmField var userId: Int = 0
+    var userId: Int = 0
 
     /** 弹幕发布者hash */
-    @JvmField var userHash: String? = null
+    var userHash: String? = null
 
     /** 是否游客 */
-    @JvmField var isGuest: Boolean = false
+    var isGuest: Boolean = false
 
     /** 计时器 */
-    @JvmField protected var mTimer: DanmakuTimer? = null
+    protected var mTimer: DanmakuTimer? = null
 
     /** 透明度 */
-    @JvmField protected var alpha: Int = AlphaValue.MAX
+    var alpha: Int = AlphaValue.MAX
 
-    @JvmField var mFilterParam: Int = 0
-    @JvmField var filterResetFlag: Int = -1
-    @JvmField var flags: GlobalFlagValues? = null
-    @JvmField var requestFlags: Int = 0
+    var mFilterParam: Int = 0
+    var filterResetFlag: Int = -1
+    var flags: GlobalFlagValues? = null
+    var requestFlags: Int = 0
 
     /**
      * 出场锚定时刻（渲染时钟轴，毫秒）
@@ -121,13 +121,9 @@ abstract class BaseDanmaku {
      *
      * 取值为 [RENDER_START_NONE] 表示尚未出场，[RENDER_START_DISCARDED] 表示已丢弃。
      */
-    @JvmField var renderStartTime: Long = RENDER_START_NONE
+    var renderStartTime: Long = RENDER_START_NONE
 
     fun getDuration(): Long = duration?.value ?: 0L
-
-    fun setDuration(d: Duration) {
-        this.duration = d
-    }
 
     fun draw(displayer: IDisplayer) {
         displayer.draw(this)
@@ -157,15 +153,6 @@ abstract class BaseDanmaku {
 
     /** 是否已过期丢弃（不再放出） */
     fun isRenderDiscarded(): Boolean = renderStartTime == RENDER_START_DISCARDED
-
-    /**
-     * 渲染时钟轴上的出场时刻
-     *
-     * 没有 fallback：未锚定的弹幕返回 [RENDER_START_NONE]，所有可见性判定都会把它
-     * 当作「不该显示」。绝不能退化成用视频时间当锚点——投喂前（启动 / seek 后的
-     * 那一帧）视频时间和弹幕时钟根本不同轴，那样会让弹幕凭空出现在屏幕中间。
-     */
-    fun getRenderStartTime(): Long = renderStartTime
 
     /** 渲染时钟轴上已经过的时长 */
     fun getRenderElapsed(renderClock: Long): Long = renderClock - renderStartTime
@@ -253,7 +240,6 @@ abstract class BaseDanmaku {
 
     fun getTimer(): DanmakuTimer? = mTimer
     fun setTimer(timer: DanmakuTimer?) { mTimer = timer }
-    fun getAlpha(): Int = alpha
 
     /** 弹幕在视频时间轴上的时间（投喂依据，也是列表排序依据） */
     fun setTime(t: Long) {

@@ -1,6 +1,7 @@
 package com.a10miaomiao.bilimiao.comm.store
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import bilibili.app.view.v1.ViewGRPC
 import bilibili.app.view.v1.ViewReq
 import com.a10miaomiao.bilimiao.comm.db.FilterImportPreview
@@ -15,7 +16,10 @@ import com.a10miaomiao.bilimiao.comm.entity.filter.FilterBackupUpper
 import com.a10miaomiao.bilimiao.comm.network.BiliGRPCHttp
 import com.a10miaomiao.bilimiao.comm.store.base.BaseStore
 import com.a10miaomiao.bilimiao.comm.toast.GlobalToaster
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.kodein.di.DI
 import kotlin.time.Clock
@@ -43,9 +47,20 @@ class FilterStore(override val di: DI) :
 
     val filterTagCount get() = state.filterTagList.size
     init {
-        queryFilterWord()
-        queryFilterUpper()
-        queryFilterTag()
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val words = filterWordDao.queryAll().map { it.keyword }.toMutableList()
+                val uppers = filterUpperDao.queryAll().toMutableList()
+                val tags = filterTagDao.queryAll().map { it.name }.toMutableList()
+                setState {
+                    filterWordList = words
+                    filterUpperList = uppers
+                    filterTagList = tags
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
     }
 
     fun queryFilterWord() {

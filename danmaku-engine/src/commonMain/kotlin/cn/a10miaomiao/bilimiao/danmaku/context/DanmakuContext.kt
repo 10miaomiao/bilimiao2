@@ -9,7 +9,9 @@ import cn.a10miaomiao.bilimiao.danmaku.model.IDanmakus
 import cn.a10miaomiao.bilimiao.danmaku.model.IDisplayer
 import cn.a10miaomiao.bilimiao.danmaku.cache.BaseCacheStuffer
 import cn.a10miaomiao.bilimiao.danmaku.platform.DanmakuTypeface
-import java.lang.ref.WeakReference
+import cn.a10miaomiao.bilimiao.danmaku.platform.PlatformLock
+import cn.a10miaomiao.bilimiao.danmaku.platform.PlatformWeakRef
+import cn.a10miaomiao.bilimiao.danmaku.platform.platformSynchronized
 
 /**
  * 弹幕上下文，持有弹幕显示和过滤的所有配置
@@ -101,7 +103,8 @@ class DanmakuContext {
     private val mUserIdBlackList: MutableList<Int> = mutableListOf()
     private val mUserHashBlackList: MutableList<String> = mutableListOf()
 
-    private var mCallbackList: MutableList<WeakReference<ConfigChangedCallback>>? = null
+    private var mCallbackList: MutableList<PlatformWeakRef<ConfigChangedCallback>>? = null
+    private val mCallbackLock = PlatformLock()
 
     private var mBlockGuestDanmaku: Boolean = false
     private var mDuplicateMergingEnable: Boolean = false
@@ -560,44 +563,49 @@ class DanmakuContext {
     }
 
     fun registerConfigChangedCallback(listener: ConfigChangedCallback?) {
-        if (listener == null || mCallbackList == null) {
-            mCallbackList = java.util.Collections.synchronizedList(mutableListOf<WeakReference<ConfigChangedCallback>>())
-        }
-        mCallbackList?.let { list ->
+        if (listener == null) return
+        platformSynchronized(mCallbackLock) {
+            val list = mCallbackList ?: mutableListOf<PlatformWeakRef<ConfigChangedCallback>>().also {
+                mCallbackList = it
+            }
             for (configReferer in list) {
                 if (listener == configReferer.get()) {
                     return
                 }
             }
-            list.add(WeakReference(listener!!))
+            list.add(PlatformWeakRef(listener))
         }
     }
 
     fun unregisterConfigChangedCallback(listener: ConfigChangedCallback?) {
-        if (listener == null || mCallbackList == null) return
-        mCallbackList?.let { list ->
-            val iterator = list.iterator()
-            while (iterator.hasNext()) {
-                val ref = iterator.next()
-                if (listener == ref.get()) {
-                    iterator.remove()
-                    return
+        if (listener == null) return
+        platformSynchronized(mCallbackLock) {
+            mCallbackList?.let { list ->
+                val iterator = list.iterator()
+                while (iterator.hasNext()) {
+                    val ref = iterator.next()
+                    if (listener == ref.get()) {
+                        iterator.remove()
+                        return
+                    }
                 }
             }
         }
     }
 
     fun unregisterAllConfigChangedCallbacks() {
-        mCallbackList?.clear()
-        mCallbackList = null
+        platformSynchronized(mCallbackLock) {
+            mCallbackList?.clear()
+            mCallbackList = null
+        }
     }
 
     private fun notifyConfigureChanged(tag: DanmakuConfigTag, vararg values: Any?) {
-        mCallbackList?.let { list ->
-            for (configReferer in list) {
-                val cb = configReferer.get()
-                cb?.onDanmakuConfigChanged(this, tag, *values)
-            }
+        val snapshot = platformSynchronized(mCallbackLock) {
+            mCallbackList?.mapNotNull { it.get() } ?: emptyList()
+        }
+        for (cb in snapshot) {
+            cb.onDanmakuConfigChanged(this, tag, *values)
         }
     }
 

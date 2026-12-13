@@ -8,8 +8,16 @@ import com.a10miaomiao.bilimiao.comm.miao.MiaoJson
 import com.a10miaomiao.bilimiao.comm.proxy.BiliUposInfo
 import com.a10miaomiao.bilimiao.comm.utils.UrlUtil
 import com.a10miaomiao.bilimiao.comm.utils.miaoLogger
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.header
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -18,10 +26,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
+import kotlin.concurrent.Volatile
+import kotlin.time.Clock
+import kotlin.time.TimeSource
 
 /**
  * 一个 DASH 流（视频或音频）在 B 站 playurl 里下发的地址集合
@@ -125,7 +132,8 @@ object SmartSourceSelector {
     private var scores: MutableMap<String, Double>? = null
 
     /** 各线路上次实测时间，用于后台模式的节流 */
-    private val lastProbeAt = ConcurrentHashMap<String, Long>()
+    private val lastProbeAt = mutableMapOf<String, Long>()
+    private val lastProbeAtLock = Mutex()
 
     /**
      * 本模块日志
@@ -139,16 +147,16 @@ object SmartSourceSelector {
     /**
      * 测速专用客户端
      *
-     * 不复用 [com.a10miaomiao.bilimiao.comm.network.MiaoHttp]：它每发一个请求就新建一个
-     * OkHttpClient（连接池、线程池全新建），而测速恰恰是并发短请求，复用连接池能明显
-     * 降低测量噪声；同时避免 MiaoHttp 默认附带的 Cookie / buvid 头干扰 CDN 对签名的校验。
+     * 独立配置短超时并复用连接池，避免 MiaoHttp 默认附带的 Cookie / buvid 头干扰 CDN 对签名的校验。
      */
-    private val speedClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            .readTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            .callTimeout(PROBE_TIMEOUT_MS * 2, TimeUnit.MILLISECONDS)
-            .build()
+    private val speedClient: HttpClient by lazy {
+        HttpClient {
+            install(HttpTimeout) {
+                connectTimeoutMillis = PROBE_TIMEOUT_MS
+                socketTimeoutMillis = PROBE_TIMEOUT_MS
+                requestTimeoutMillis = PROBE_TIMEOUT_MS * 2
+            }
+        }
     }
 
     /**
@@ -346,25 +354,24 @@ object SmartSourceSelector {
         candidate: HostUrl,
         headers: Map<String, String>,
     ): Probe? = withContext(Dispatchers.IO) {
-        val startedAt = System.nanoTime()
+        val startedAt = TimeSource.Monotonic.markNow()
         try {
-            val request = Request.Builder()
-                .url(candidate.url)
-                .header("Range", "bytes=0-${PROBE_BYTES - 1}")
-                .apply { headers.forEach { (name, value) -> header(name, value) } }
-                .build()
-            speedClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext null
-                val stream = response.body?.byteStream() ?: return@withContext null
+            speedClient.prepareGet(candidate.url) {
+                header("Range", "bytes=0-${PROBE_BYTES - 1}")
+                headers.forEach { (name, value) -> header(name, value) }
+            }.execute { response ->
+                if (!response.status.isSuccess()) return@execute null
+                val channel = response.bodyAsChannel()
                 val buffer = ByteArray(64 * 1024)
                 var total = 0
                 while (total < PROBE_BYTES) {
-                    val read = stream.read(buffer, 0, minOf(buffer.size, PROBE_BYTES - total))
+                    val toRead = minOf(buffer.size, PROBE_BYTES - total)
+                    val read = channel.readAvailable(buffer, 0, toRead)
                     if (read <= 0) break
                     total += read
                 }
-                val ms = (System.nanoTime() - startedAt) / 1_000_000
-                if (ms <= 0) return@withContext null
+                val ms = startedAt.elapsedNow().inWholeMilliseconds
+                if (ms <= 0) return@execute null
                 Probe(candidate.host, candidate.url, ms, total)
             }
         } catch (e: Exception) {
@@ -375,16 +382,19 @@ object SmartSourceSelector {
 
     /** 后台补测，结论留给下一次播放 */
     private fun probeInBackground(candidates: List<HostUrl>, headers: Map<String, String>) {
-        val now = System.currentTimeMillis()
-        val targets = pickProbes(candidates, scores ?: emptyMap())
-            .filter { now - (lastProbeAt[it.host] ?: 0L) >= PROBE_INTERVAL_MS }
-        if (targets.isEmpty()) {
-            logger.i("换源后台测速跳过：这些线路刚测过（10 分钟内不重复）")
-            return
-        }
-        targets.forEach { lastProbeAt[it.host] = now }
-        logger.i("换源后台测速启动", "hosts" to targets.joinToString { it.host })
         backgroundScope.launch {
+            val now = Clock.System.now().toEpochMilliseconds()
+            val targets = lastProbeAtLock.withLock {
+                val selected = pickProbes(candidates, scores ?: emptyMap())
+                    .filter { now - (lastProbeAt[it.host] ?: 0L) >= PROBE_INTERVAL_MS }
+                selected.forEach { lastProbeAt[it.host] = now }
+                selected
+            }
+            if (targets.isEmpty()) {
+                logger.i("换源后台测速跳过：这些线路刚测过（10 分钟内不重复）")
+                return@launch
+            }
+            logger.i("换源后台测速启动", "hosts" to targets.joinToString { it.host })
             try {
                 val probes = probeAll(targets, headers)
                 if (probes.isNotEmpty()) record(probes)
@@ -418,7 +428,7 @@ object SmartSourceSelector {
             null
         }
         val usable = stored?.takeIf {
-            System.currentTimeMillis() - it.updatedAt < HISTORY_MAX_AGE_MS
+            Clock.System.now().toEpochMilliseconds() - it.updatedAt < HISTORY_MAX_AGE_MS
         }
         val loaded = usable?.scores?.toMutableMap() ?: mutableMapOf()
         scores = loaded
@@ -445,7 +455,7 @@ object SmartSourceSelector {
                 map[probe.host] = if (previous == null) mbps else (previous + mbps) / 2
             }
             try {
-                val json = MiaoJson.toJson(HostScores(System.currentTimeMillis(), map.toMap()))
+                val json = MiaoJson.toJson(HostScores(Clock.System.now().toEpochMilliseconds(), map.toMap()))
                 SettingPreferences.editPreferences { it[SettingPreferences.PlayerSourceHostScores] = json }
             } catch (e: Exception) {
                 logger.e("保存换源历史分失败", "error" to e.message)

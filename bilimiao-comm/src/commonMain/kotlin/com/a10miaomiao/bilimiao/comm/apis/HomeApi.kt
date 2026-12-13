@@ -3,7 +3,6 @@ package com.a10miaomiao.bilimiao.comm.apis
 import com.a10miaomiao.bilimiao.comm.network.BiliApiService
 import com.a10miaomiao.bilimiao.comm.platform.PlatformProviders
 import com.a10miaomiao.bilimiao.comm.network.MiaoHttp
-import java.util.*
 
 class HomeApi {
 
@@ -25,7 +24,7 @@ class HomeApi {
             "device" to device,
             "device_name" to deviceName,
             "device_type" to "0",
-            "pull" to isPull.toString().lowercase(Locale.getDefault()),
+            "pull" to isPull.toString().lowercase(),
         )
     }
 

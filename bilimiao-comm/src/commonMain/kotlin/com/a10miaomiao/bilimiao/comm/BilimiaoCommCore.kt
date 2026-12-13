@@ -6,13 +6,12 @@ import com.a10miaomiao.bilimiao.comm.network.ApiHelper
 import com.a10miaomiao.bilimiao.comm.platform.PlatformProviders
 import com.a10miaomiao.bilimiao.comm.utils.AESUtil
 import com.a10miaomiao.bilimiao.comm.utils.MiaoEncryptDecrypt
-import java.io.File
 
 class BilimiaoCommCore {
     var loginInfo: LoginInfo? = null
         private set
 
-    private val authFilePath get() = PlatformProviders.context.filesDir.path + "/auth_hd"
+    private val authFileName = "auth_hd"
     private val key = "Message Word"
     private var _bilibiliBuvid = ""
 
@@ -32,7 +31,7 @@ class BilimiaoCommCore {
     }
 
     private fun getMiaoEncryptDecrypt(): MiaoEncryptDecrypt {
-        val key = getBilibiliBuvid().toByteArray()
+        val key = getBilibiliBuvid().encodeToByteArray()
         return MiaoEncryptDecrypt(key)
     }
 
@@ -40,11 +39,10 @@ class BilimiaoCommCore {
         this.loginInfo = loginInfo
         val miaoED = getMiaoEncryptDecrypt()
         val jsonStr = MiaoJson.toJson(loginInfo)
-        val jsonByteArray = jsonStr.toByteArray()
+        val jsonByteArray = jsonStr.encodeToByteArray()
         val secretKey = AESUtil.getKey(key)
         val cipher = AESUtil.encrypt(miaoED.encrypt(jsonByteArray), secretKey)
-        val file = File(authFilePath)
-        file.writeBytes(cipher)
+        PlatformProviders.context.writeFileBytes(authFileName, cipher)
         loginInfo.cookie_info?.let { setCookie(it) }
     }
 
@@ -52,11 +50,9 @@ class BilimiaoCommCore {
         try {
             val miaoED = getMiaoEncryptDecrypt()
             val secretKey = AESUtil.getKey(key)
-            val file = File(authFilePath)
-            if (!file.exists()) return null
-            val cipher = file.readBytes()
+            val cipher = PlatformProviders.context.readFileBytes(authFileName) ?: return null
             val jsonByteArray = miaoED.decrypt(AESUtil.decrypt(cipher, secretKey))
-            val jsonStr = String(jsonByteArray)
+            val jsonStr = jsonByteArray.decodeToString()
             val loginInfo = MiaoJson.fromJson<LoginInfo>(jsonStr)
             this.loginInfo = loginInfo
             return loginInfo
@@ -67,8 +63,7 @@ class BilimiaoCommCore {
     }
 
     fun deleteAuth() {
-        val file = File(authFilePath)
-        file.delete()
+        PlatformProviders.context.deleteFile(authFileName)
         val cookieProvider = PlatformProviders.cookieProvider
         cookieProvider.removeSessionCookies()
         cookieProvider.removeAll()
@@ -80,11 +75,13 @@ class BilimiaoCommCore {
         if (_bilibiliBuvid.isNotBlank()) {
             return _bilibiliBuvid
         }
-        val buvidFile = File(PlatformProviders.context.filesDir, "buvid")
-        _bilibiliBuvid = if (buvidFile.exists()) {
-            buvidFile.readText()
+        val cached = PlatformProviders.context.readFileText("buvid")
+        _bilibiliBuvid = if (cached != null) {
+            cached
         } else {
-            ApiHelper.generateBuvid().also { buvidFile.writeText(it) }
+            ApiHelper.generateBuvid().also {
+                PlatformProviders.context.writeFileText("buvid", it)
+            }
         }
         return _bilibiliBuvid
     }

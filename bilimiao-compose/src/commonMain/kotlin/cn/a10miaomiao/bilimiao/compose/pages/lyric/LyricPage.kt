@@ -54,9 +54,11 @@ import com.a10miaomiao.bilimiao.comm.mypage.MenuItemPropInfo
 import com.a10miaomiao.bilimiao.comm.mypage.myMenu
 import com.a10miaomiao.bilimiao.comm.network.MiaoHttp
 import com.a10miaomiao.bilimiao.comm.network.MiaoHttp.Companion.json
+import com.a10miaomiao.bilimiao.comm.network.MiaoHttp.Companion.string
 import com.a10miaomiao.bilimiao.comm.store.PlayerStore
 import com.a10miaomiao.bilimiao.comm.toast.GlobalToaster
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -126,7 +128,6 @@ internal class LyricPageViewModel(
     fun setMessage(message:String){
         setLyric(mutableStateListOf(LyricLine(0,message)),"","","")
     }
-    @Synchronized
     fun setLyric(list:MutableList<LyricLine>,title:String,author:String,by:String){
         this.lyricTitle.value=title
         this.author.value=author
@@ -134,7 +135,6 @@ internal class LyricPageViewModel(
         this.lyric.value.clear()
         this.lyric.value.addAll(list)
     }
-    @Synchronized
     fun addSource(list:MutableList<LyricSource>){
         source.value.addAll(list)
     }
@@ -196,7 +196,7 @@ internal class LyricPageViewModel(
             val res = MiaoHttp.request {
                 url ="https://mobileservice.kugou.com/api/v3/lyric/search?version=9108&highlight=1&keyword=$videoTitle&plat=0&pagesize=12&area_code=1&page=1&with_res_tag=1"
             }.awaitCall().let{
-                val jsonStr = it.body!!.string().replace("<!--.*?-->".toRegex(),"")
+                val jsonStr = it.string().replace("<!--.*?-->".toRegex(),"")
                 MiaoJson.fromJson<KugouSearchResultInfo>(jsonStr)
             }
             if (res.errcode == 0) {
@@ -230,7 +230,7 @@ internal class LyricPageViewModel(
     //krc双语部分解密
     private fun String.decodeKrcLanguage():String{
         val base64DecodedBytes= base64Decode()
-        return String(base64DecodedBytes).decodeUnicode()
+        return base64DecodedBytes.decodeToString().decodeUnicode()
     }
     //酷狗歌词的双语部分，字符串格式需要unicode转义
     private fun String.decodeUnicode(): String {

@@ -20,7 +20,7 @@ class DownloadServiceDesktop(
 
     override val downloadPathProvider: DownloadPathProvider = object : DownloadPathProvider {
         override val downloadPath: String = run {
-            val dir = File(PlatformProviders.context.filesDir, "download")
+            val dir = File(PlatformProviders.context.filesDirPath, "download")
             if (!dir.exists()) dir.mkdirs()
             dir.canonicalPath
         }

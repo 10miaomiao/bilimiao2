@@ -20,7 +20,7 @@ kotlin {
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.serialization.json)
                 implementation(libs.kotlinx.datetime)
-                implementation(libs.okhttp3)
+                api(libs.ktor.client.core)
                 implementation(libs.kodein.di.core)
                 implementation(libs.kmp.lifecycle.viewmodel.compose)
                 api(libs.androidx.datastore.preferences)
@@ -34,6 +34,7 @@ kotlin {
         androidMain {
             dependencies {
                 implementation(libs.kotlinx.coroutines.android)
+                implementation(libs.ktor.client.okhttp)
                 implementation(libs.androidx.core.ktx)
                 implementation(libs.androidx.appcompat)
                 implementation(libs.material)
@@ -52,6 +53,7 @@ kotlin {
         val desktopMain by getting {
             dependencies {
                 implementation(libs.kotlinx.coroutines.core)
+                implementation(libs.ktor.client.okhttp)
                 implementation(libs.androidx.sqlite.bundled)
 
                 // jna (for Windows AppData folder resolution)

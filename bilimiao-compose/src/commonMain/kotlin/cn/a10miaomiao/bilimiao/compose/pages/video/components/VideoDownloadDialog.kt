@@ -51,6 +51,7 @@ import com.a10miaomiao.bilimiao.comm.utils.NumberUtil
 import com.a10miaomiao.bilimiao.comm.toast.GlobalToaster
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -239,7 +240,7 @@ class VideoDownloadDialogState(
             download_title = "视频已缓存完成",
             download_subtitle = videoArc.title
         )
-        val currentTime = System.currentTimeMillis()
+        val currentTime = kotlin.time.Clock.System.now().toEpochMilliseconds()
         val biliVideoEntry = BiliDownloadEntryInfo(
             media_type = 2,
             has_dash_audio = true,

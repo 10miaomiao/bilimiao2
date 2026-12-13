@@ -96,12 +96,12 @@ fun main() {
     // Create DI container
     val di = DI.lazy {
         bindSingleton<SettingsProvider> {
-            DesktopSettingsProvider(File(PlatformProviders.context.filesDir, "settings.properties"))
+            DesktopSettingsProvider(File(PlatformProviders.context.filesDirPath, "settings.properties"))
         }
         bindSingleton<GeetestVerifier> { GeetestVerifierDesktop() }
         bindSingleton<ProxyRepository> { ProxyRepositoryDesktop() }
         bindSingleton<AppInfo> { AppInfoDesktop() }
-        bindSingleton<FileStorage> { FileStorageDesktop(PlatformProviders.context.filesDir) }
+        bindSingleton<FileStorage> { FileStorageDesktop(File(PlatformProviders.context.filesDirPath)) }
         bindSingleton<DownloadManager> { DownloadManagerDesktop() }
         bindSingleton<BasePlayerDelegate> { PlayerDelegateImpl(instance(), instance()) }
         bindSingleton { AppStore(di) }

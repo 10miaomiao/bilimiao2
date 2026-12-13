@@ -3,9 +3,9 @@ package cn.a10miaomiao.bilimiao.danmaku.collection
 import cn.a10miaomiao.bilimiao.danmaku.model.BaseDanmaku
 import cn.a10miaomiao.bilimiao.danmaku.model.Danmaku
 import cn.a10miaomiao.bilimiao.danmaku.model.IDanmakus
-import java.util.LinkedList
-import java.util.TreeSet
-import java.util.concurrent.atomic.AtomicInteger
+import cn.a10miaomiao.bilimiao.danmaku.platform.PlatformLock
+import cn.a10miaomiao.bilimiao.danmaku.platform.platformSynchronized
+import kotlin.concurrent.Volatile
 
 /**
  * 弹幕集合实现
@@ -19,11 +19,12 @@ class Danmakus : IDanmakus {
     private var startItem: BaseDanmaku? = null
     private var endItem: BaseDanmaku? = null
 
-    private val mSize = AtomicInteger(0)
+    @Volatile
+    private var mSize: Int = 0
     private var mSortType: Int = IDanmakus.ST_BY_TIME
     private var mComparator: IDanmakus.BaseComparator? = null
     private var mDuplicateMergingEnabled: Boolean = false
-    private val mLockObject = Any()
+    private val mLockObject = PlatformLock()
 
     constructor() : this(IDanmakus.ST_BY_TIME, false)
 
@@ -41,15 +42,15 @@ class Danmakus : IDanmakus {
             comparator = IDanmakus.YPosDescComparator(duplicateMergingEnabled)
         }
         if (sortType == IDanmakus.ST_BY_LIST) {
-            items = LinkedList()
+            items = mutableListOf()
         } else {
             mDuplicateMergingEnabled = duplicateMergingEnabled
             comparator!!.setDuplicateMergingEnabled(duplicateMergingEnabled)
-            items = TreeSet(comparator)
+            items = SortedListSet(comparator)
             mComparator = comparator
         }
         mSortType = sortType
-        mSize.set(0)
+        mSize = 0
     }
 
     constructor(items: MutableCollection<BaseDanmaku>) {
@@ -61,7 +62,7 @@ class Danmakus : IDanmakus {
     fun setItems(newItems: Collection<BaseDanmaku>?) {
         var actualItems = newItems
         if (mDuplicateMergingEnabled && mSortType != IDanmakus.ST_BY_LIST) {
-            synchronized(mLockObject) {
+            platformSynchronized(mLockObject) {
                 this.items?.clear()
                 this.items?.addAll(actualItems ?: emptyList())
                 actualItems = this.items
@@ -72,15 +73,15 @@ class Danmakus : IDanmakus {
         if (actualItems is List<*>) {
             mSortType = IDanmakus.ST_BY_LIST
         }
-        mSize.set(actualItems?.size ?: 0)
+        mSize = actualItems?.size ?: 0
     }
 
     override fun addItem(item: BaseDanmaku): Boolean {
-        synchronized(mLockObject) {
+        platformSynchronized(mLockObject) {
             if (items != null) {
                 try {
                     if (items!!.add(item)) {
-                        mSize.incrementAndGet()
+                        mSize += 1
                         return true
                     }
                 } catch (_: Exception) {
@@ -91,15 +92,15 @@ class Danmakus : IDanmakus {
     }
 
     override fun removeItem(item: BaseDanmaku): Boolean {
-        // 必须用弹幕时钟轴判断：这里的集合是按 getTop() 排序的 TreeSet，
+        // 必须用弹幕时钟轴判断：这里的集合是按 getTop() 排序的有序集合，
         // 一旦错误地把还在飞行的弹幕标记为不可见，重新 layout 会让它的 y 变化，
-        // TreeSet 的内部结构随之损坏，之后遍历顺序错乱、轨道分配全乱（弹幕上下跳行）
+        // 有序集合的内部结构随之损坏，之后遍历顺序错乱、轨道分配全乱（弹幕上下跳行）
         if (item.isRenderOutside()) {
             item.setVisibility(false)
         }
-        synchronized(mLockObject) {
+        platformSynchronized(mLockObject) {
             if (items?.remove(item) == true) {
-                mSize.decrementAndGet()
+                mSize -= 1
                 return true
             }
         }
@@ -111,7 +112,7 @@ class Danmakus : IDanmakus {
         if (subItems == null) {
             if (mSortType == IDanmakus.ST_BY_LIST) {
                 subItems = Danmakus(IDanmakus.ST_BY_LIST)
-                synchronized(mLockObject) {
+                platformSynchronized(mLockObject) {
                     subItems!!.setItems(items!!)
                 }
             } else {
@@ -134,21 +135,21 @@ class Danmakus : IDanmakus {
 
         startItem!!.setTime(startTime)
         endItem!!.setTime(endTime)
-        synchronized(mLockObject) {
+        platformSynchronized(mLockObject) {
             @Suppress("UNCHECKED_CAST")
-            subItems!!.setItems((items as TreeSet<BaseDanmaku>).subSet(startItem!!, endItem!!))
+            subItems!!.setItems((items as SortedListSet<BaseDanmaku>).subSet(startItem!!, endItem!!))
         }
         return subItems
     }
 
     private fun createItem(text: String): BaseDanmaku = Danmaku(text)
 
-    override fun size(): Int = mSize.get()
+    override fun size(): Int = mSize
 
     override fun clear() {
-        synchronized(mLockObject) {
+        platformSynchronized(mLockObject) {
             items?.clear()
-            mSize.set(0)
+            mSize = 0
         }
         if (subItems != null) {
             subItems = null
@@ -158,23 +159,21 @@ class Danmakus : IDanmakus {
     }
 
     override fun first(): BaseDanmaku? {
-        if (items != null && items!!.isNotEmpty()) {
-            if (mSortType == IDanmakus.ST_BY_LIST) {
-                return (items as LinkedList<BaseDanmaku>).peek()
-            }
-            return (items as TreeSet<BaseDanmaku>).first()
+        val current = items ?: return null
+        if (current.isEmpty()) return null
+        return when (current) {
+            is SortedListSet<BaseDanmaku> -> current.firstOrNull()
+            else -> current.firstOrNull()
         }
-        return null
     }
 
     override fun last(): BaseDanmaku? {
-        if (items != null && items!!.isNotEmpty()) {
-            if (mSortType == IDanmakus.ST_BY_LIST) {
-                return (items as LinkedList<BaseDanmaku>).peekLast()
-            }
-            return (items as TreeSet<BaseDanmaku>).last()
+        val current = items ?: return null
+        if (current.isEmpty()) return null
+        return when (current) {
+            is SortedListSet<BaseDanmaku> -> current.lastOrNull()
+            else -> current.lastOrNull()
         }
-        return null
     }
 
     override fun contains(item: BaseDanmaku): Boolean {
@@ -199,7 +198,7 @@ class Danmakus : IDanmakus {
     override fun getCollection(): MutableCollection<BaseDanmaku> = items ?: mutableListOf()
 
     override fun forEachSync(consumer: IDanmakus.Consumer<in BaseDanmaku, *>) {
-        synchronized(mLockObject) {
+        platformSynchronized(mLockObject) {
             forEach(consumer)
         }
     }
@@ -214,11 +213,11 @@ class Danmakus : IDanmakus {
                 IDanmakus.Consumer.ACTION_BREAK -> break
                 IDanmakus.Consumer.ACTION_REMOVE -> {
                     it.remove()
-                    mSize.decrementAndGet()
+                    mSize -= 1
                 }
                 IDanmakus.Consumer.ACTION_REMOVE_AND_BREAK -> {
                     it.remove()
-                    mSize.decrementAndGet()
+                    mSize -= 1
                     break
                 }
             }
@@ -226,5 +225,5 @@ class Danmakus : IDanmakus {
         consumer.after()
     }
 
-    override fun obtainSynchronizer(): Any = mLockObject
+    override fun obtainSynchronizer(): PlatformLock = mLockObject
 }

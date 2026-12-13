@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.a10miaomiao.bilimiao.comm.mypage.SearchConfigInfo
 import com.a10miaomiao.bilimiao.comm.network.BiliApiService
+import com.a10miaomiao.bilimiao.comm.network.MiaoHttp.Companion.string
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -72,7 +74,7 @@ class SearchInputViewModel(
             suggestListFlow.value = getInitSuggestData(keyword)
             try {
                 val res = BiliApiService.searchApi.suggestList(keyword).awaitCall()
-                val jsonStr = res.body!!.string()
+                val jsonStr = res.string()
                 val jsonObj = Json.parseToJsonElement(jsonStr).jsonObject
                 val jsonArray = jsonObj["result"]?.jsonObject?.get("tag")?.jsonArray
                 if (keyword == currentText && jsonArray != null) {

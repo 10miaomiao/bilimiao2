@@ -11,6 +11,7 @@ import cn.a10miaomiao.bilimiao.danmaku.renderer.RenderingState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.concurrent.Volatile
 
 /**
  * 弹幕引擎控制器（双时钟模型）

@@ -9,6 +9,7 @@ import com.a10miaomiao.bilimiao.comm.network.MiaoHttp
 import com.a10miaomiao.bilimiao.comm.network.MiaoHttp.Companion.json
 import com.a10miaomiao.bilimiao.comm.proxy.ProxyServerInfo
 import kotlinx.serialization.Serializable
+import kotlin.time.Clock
 
 class PlayerAPI {
 
@@ -99,7 +100,7 @@ class PlayerAPI {
             "module" to "bangumi",
             "qn" to qn.toString(),
             "season_type" to "1",
-            "session" to ApiHelper.getMD5((System.currentTimeMillis() - System.nanoTime()).toString()),
+            "session" to ApiHelper.getMD5(ApiHelper.getUUID()),
             "track_path" to "",
             "device" to "android",
             "mobi_app" to "android",
@@ -139,7 +140,7 @@ class PlayerAPI {
             "module" to "bangumi",
             "qn" to qn.toString(),
             "season_type" to "1",
-            "session" to ApiHelper.getMD5((System.currentTimeMillis() - System.nanoTime()).toString()),
+            "session" to ApiHelper.getMD5(ApiHelper.getUUID()),
             "track_path" to "",
             "device" to "android",
             "mobi_app" to "android",
@@ -210,7 +211,7 @@ class PlayerAPI {
             "color" to color.toString(),
             "fontsize" to fontsize.toString(),
             "mode" to mode.toString(),
-            "rnd" to System.currentTimeMillis().toString(),
+            "rnd" to Clock.System.now().toEpochMilliseconds().toString(),
         )
         method = MiaoHttp.POST
     }

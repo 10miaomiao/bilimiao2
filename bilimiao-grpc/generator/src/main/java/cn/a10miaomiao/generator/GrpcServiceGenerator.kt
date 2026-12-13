@@ -15,7 +15,6 @@ class GrpcServiceGenerator : ServiceGenerator {
             val packageName = service.file.packageName
             val fullName = "${packageName}.${service.name}/${method.name}"
             """
-    @JvmStatic
     fun ${methodName}(
         req: $reqType,
     ) = GRPCMethod<

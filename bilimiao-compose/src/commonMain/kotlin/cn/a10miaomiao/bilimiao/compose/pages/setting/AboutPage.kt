@@ -47,6 +47,7 @@ import com.a10miaomiao.bilimiao.comm.network.MiaoHttp
 import com.a10miaomiao.bilimiao.comm.network.MiaoHttp.Companion.json
 import com.a10miaomiao.bilimiao.comm.toast.GlobalToaster
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -168,7 +169,7 @@ private class AboutPageViewModel(
         try {
             versionState.value = AppVersionState.Checking
             val url = "https://bilimiao.10miaomiao.cn/miao/init?v=$versionCode&aid=${appInfo.appId}"
-            val res = MiaoHttp.request(url).call().json<MiaoAdInfo>()
+            val res = MiaoHttp.request(url).awaitCall().json<MiaoAdInfo>()
             if (res.code == 0) {
                 val versionInfo = res.data.version
                 versionState.value = if (versionInfo.versionCode > versionCode) {

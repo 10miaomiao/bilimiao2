@@ -9,6 +9,8 @@ import cn.a10miaomiao.bilimiao.danmaku.model.IDanmakus
 import cn.a10miaomiao.bilimiao.danmaku.model.IDisplayer
 import cn.a10miaomiao.bilimiao.danmaku.parser.BaseDanmakuParser
 import cn.a10miaomiao.bilimiao.danmaku.platform.PlatformClock
+import cn.a10miaomiao.bilimiao.danmaku.platform.PlatformLock
+import cn.a10miaomiao.bilimiao.danmaku.platform.platformSynchronized
 import cn.a10miaomiao.bilimiao.danmaku.renderer.DanmakuRenderer
 import cn.a10miaomiao.bilimiao.danmaku.renderer.IRenderer
 import cn.a10miaomiao.bilimiao.danmaku.renderer.RenderingState
@@ -56,6 +58,8 @@ open class DrawTask(
         /** 投喂映射时允许的最小倍速，防止除零或极端放大 */
         private const val MIN_FEED_SPEED = 0.25f
     }
+
+    private val taskLock = PlatformLock()
 
     /**
      * 本次投喂区间的终点（播放器时间轴）= 当前读到的播放器位置
@@ -146,29 +150,30 @@ open class DrawTask(
         mTimer = timer
     }
 
-    @Synchronized
     override fun addDanmaku(item: BaseDanmaku) {
-        val list = danmakuList ?: return
-        if (item.isLive) {
-            mLiveDanmakus.addItem(item)
-            removeUnusedLiveDanmakusIn(10)
-        }
-        item.index = list.size()
-        var subAdded = true
-        if (mLastBeginMills <= item.getTime() && item.getTime() <= mLastEndMills) {
-            synchronized(danmakus) {
-                subAdded = danmakus.addItem(item)
+        platformSynchronized(taskLock) {
+            val list = danmakuList ?: return@platformSynchronized
+            if (item.isLive) {
+                mLiveDanmakus.addItem(item)
+                removeUnusedLiveDanmakusIn(10)
             }
-        } else if (item.isLive) {
-            subAdded = false
-        }
-        var added = false
-        synchronized(list) {
-            added = list.addItem(item)
-        }
-        if (!subAdded || !added) {
-            mLastBeginMills = 0L
-            mLastEndMills = 0L
+            item.index = list.size()
+            var subAdded = true
+            if (mLastBeginMills <= item.getTime() && item.getTime() <= mLastEndMills) {
+                platformSynchronized(danmakus.obtainSynchronizer()) {
+                    subAdded = danmakus.addItem(item)
+                }
+            } else if (item.isLive) {
+                subAdded = false
+            }
+            var added = false
+            platformSynchronized(list.obtainSynchronizer()) {
+                added = list.addItem(item)
+            }
+            if (!subAdded || !added) {
+                mLastBeginMills = 0L
+                mLastEndMills = 0L
+            }
         }
     }
 
@@ -184,32 +189,32 @@ open class DrawTask(
      *
      * @param msec 最大处理时间（毫秒），避免阻塞过久
      */
-    @Synchronized
     protected fun removeUnusedLiveDanmakusIn(msec: Int) {
-        val list = danmakuList ?: return
-        if (list.isEmpty() || mLiveDanmakus.isEmpty()) return
-        mLiveDanmakus.forEachSync(object : IDanmakus.DefaultConsumer<BaseDanmaku>() {
-            private val startTime = PlatformClock.uptimeMillis()
+        platformSynchronized(taskLock) {
+            val list = danmakuList ?: return@platformSynchronized
+            if (list.isEmpty() || mLiveDanmakus.isEmpty()) return@platformSynchronized
+            mLiveDanmakus.forEachSync(object : IDanmakus.DefaultConsumer<BaseDanmaku>() {
+                private val startTime = PlatformClock.uptimeMillis()
 
-            override fun accept(t: BaseDanmaku): Int {
-                val isTimeout = t.isRenderTimeOut()
-                if (PlatformClock.uptimeMillis() - startTime > msec) {
-                    return ACTION_BREAK
+                override fun accept(t: BaseDanmaku): Int {
+                    val isTimeout = t.isRenderTimeOut()
+                    if (PlatformClock.uptimeMillis() - startTime > msec) {
+                        return ACTION_BREAK
+                    }
+                    if (isTimeout) {
+                        list.removeItem(t)
+                        onDanmakuRemoved(t)
+                        return ACTION_REMOVE
+                    } else {
+                        return ACTION_BREAK
+                    }
                 }
-                if (isTimeout) {
-                    list.removeItem(t)
-                    onDanmakuRemoved(t)
-                    return ACTION_REMOVE
-                } else {
-                    return ACTION_BREAK
-                }
-            }
-        })
+            })
+        }
     }
 
-    @Synchronized
-    override fun draw(displayer: IDisplayer): RenderingState? {
-        return drawDanmakus(displayer, mTimer)
+    override fun draw(displayer: IDisplayer): RenderingState? = platformSynchronized(taskLock) {
+        drawDanmakus(displayer, mTimer)
     }
 
     override fun reset() {

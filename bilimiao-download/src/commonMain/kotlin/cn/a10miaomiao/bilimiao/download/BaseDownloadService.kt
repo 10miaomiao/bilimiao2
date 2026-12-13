@@ -6,6 +6,7 @@ import cn.a10miaomiao.bilimiao.download.entry.BiliDownloadMediaFileInfo
 import cn.a10miaomiao.bilimiao.download.entry.CurrentDownloadInfo
 import com.a10miaomiao.bilimiao.comm.miao.MiaoJson
 import com.a10miaomiao.bilimiao.comm.network.MiaoHttp
+import com.a10miaomiao.bilimiao.comm.network.MiaoHttp.Companion.bytes
 import com.a10miaomiao.bilimiao.comm.utils.CompressionTools
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -209,7 +210,7 @@ abstract class BaseDownloadService(
                 val res = MiaoHttp.request {
                     url = BiliPalyUrlHelper.danmakuXMLUrl(biliDownInfo.entry)
                 }.awaitCall()
-                val xmlBytes = CompressionTools.decompressXML(res.body!!.bytes())
+                val xmlBytes = CompressionTools.decompressXML(res.bytes())
                 danmakuXMLFile.writeBytes(xmlBytes)
             } catch (e: Exception) {
                 curDownload.value = currentDownloadInfo.copy(

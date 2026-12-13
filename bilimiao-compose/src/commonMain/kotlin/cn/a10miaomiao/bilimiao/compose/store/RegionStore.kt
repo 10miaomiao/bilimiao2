@@ -14,13 +14,15 @@ import com.a10miaomiao.bilimiao.comm.platform.PlatformProviders
 import com.a10miaomiao.bilimiao.comm.store.base.BaseStore
 import com.a10miaomiao.bilimiao.comm.toast.GlobalToaster
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import bilimiao.bilimiao_compose.generated.resources.Res
+import cn.a10miaomiao.bilimiao.compose.common.platform.FileStorage
 import org.kodein.di.DI
-import java.io.File
-import java.io.IOException
+import org.kodein.di.instance
+import kotlin.time.Clock
 
 class RegionStore(override val di: DI) :
     ViewModel(), BaseStore<RegionStore.State> {
@@ -32,7 +34,7 @@ class RegionStore(override val di: DI) :
     override val stateFlow = MutableStateFlow(State())
     override fun copyState() = state.copy()
 
-    private val filesDir = PlatformProviders.context.filesDir
+    private val fileStorage: FileStorage by instance()
 
     private var networkTime = 0L
 
@@ -62,7 +64,7 @@ class RegionStore(override val di: DI) :
             e.printStackTrace()
             GlobalToaster.show("读取分区列表遇到错误")
         }
-        if (!isBestRegion && System.currentTimeMillis() - networkTime > 3600000) {
+        if (!isBestRegion && Clock.System.now().toEpochMilliseconds() - networkTime > 3600000) {
             getRegionsByNetwork()
         }
     }
@@ -78,7 +80,7 @@ class RegionStore(override val di: DI) :
                 setState {
                     regions = regionList.toMutableList()
                 }
-                networkTime = System.currentTimeMillis()
+                networkTime = Clock.System.now().toEpochMilliseconds()
                 writeRegionJson(
                     ResponseData(
                         code = 0,
@@ -101,14 +103,9 @@ class RegionStore(override val di: DI) :
         isBestRegion: Boolean,
     ): String? {
         return try {
-            val cachedFile = File(filesDir, "region.json")
-            if (isBestRegion || !cachedFile.exists()) {
-                val bytes = Res.readBytes("files/region.json")
-                String(bytes)
-            } else {
-                cachedFile.readText()
-            }
-        } catch (e: IOException) {
+            val cachedText = if (isBestRegion) null else fileStorage.readText("region.json")
+            cachedText ?: Res.readBytes("files/region.json").decodeToString()
+        } catch (e: Exception) {
             e.printStackTrace()
             null
         }
@@ -117,9 +114,8 @@ class RegionStore(override val di: DI) :
     private fun writeRegionJson(region: ResponseData<List<RegionInfo>>) {
         try {
             val jsonStr = MiaoJson.toJson(region)
-            val file = File(filesDir, "region.json")
-            file.writeText(jsonStr)
-        } catch (e: IOException) {
+            fileStorage.writeText("region.json", jsonStr)
+        } catch (e: Exception) {
             e.printStackTrace()
         }
     }

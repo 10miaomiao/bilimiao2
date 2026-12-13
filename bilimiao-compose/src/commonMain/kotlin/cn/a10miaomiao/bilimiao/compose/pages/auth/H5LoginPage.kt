@@ -40,6 +40,7 @@ import com.a10miaomiao.bilimiao.comm.network.MiaoHttp.Companion.json
 import com.a10miaomiao.bilimiao.comm.store.UserStore
 import com.a10miaomiao.bilimiao.comm.toast.GlobalToaster
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -179,7 +180,7 @@ private class H5LoginPageViewModel(
             if (res.isSuccess) {
                 _authUrl = res.requireData().url
                 _authCode = res.requireData().auth_code
-                delay((200 * Math.random()).toLong() + 200L)
+                delay(kotlin.random.Random.nextLong(200L) + 200L)
                 if (!confirmQRCode(_authCode)) {
                     withContext(Dispatchers.Main) {
                         webViewHandle?.loadUrl(_authUrl)

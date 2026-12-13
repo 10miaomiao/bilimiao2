@@ -1,9 +1,11 @@
 package com.a10miaomiao.bilimiao.comm.utils
 
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.zip.DataFormatException
 import java.util.zip.Deflater
+import java.util.zip.GZIPInputStream
 import java.util.zip.Inflater
 
 actual object CompressionTools {
@@ -80,5 +82,9 @@ actual object CompressionTools {
         }
         decompresser.end()
         return data
+    }
+
+    actual fun decompressGzip(data: ByteArray): ByteArray {
+        return GZIPInputStream(ByteArrayInputStream(data)).use { it.readBytes() }
     }
 }

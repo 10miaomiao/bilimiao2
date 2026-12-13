@@ -41,12 +41,11 @@ kotlin {
                 implementation(libs.kodein.di.compose)
                 implementation(libs.kmp.lifecycle.viewmodel.compose)
 
-                implementation(libs.okhttp3)
                 implementation(libs.pbandk.runtime)
                 implementation(libs.materialkolor)
                 implementation(libs.reorderable)
                 implementation(libs.coil.compose)
-                implementation(libs.coil.network.okhttp)
+                implementation(libs.coil.network.ktor3)
                 implementation(libs.androidx.navigation3.runtime)
                 implementation(libs.navigation3.ui.jb)
                 implementation(libs.androidx.lifecycle.viewmodel.navigation3)
@@ -100,6 +99,7 @@ kotlin {
             dependencies {
                 implementation(compose.desktop.common)
                 implementation(libs.kotlinx.coroutines.core)
+                implementation(libs.okhttp3)
 
                 // qrose (二维码生成)
                 implementation(libs.qrose)
@@ -259,7 +259,7 @@ val generateBilimiaoIcons by tasks.registering {
     }
 }
 
-// 让 Kotlin 编译依赖生成任务
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+// 让所有 Kotlin 编译（含 JVM/Android/Native）依赖生成任务
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
     dependsOn(generateBilimiaoIcons)
 }
