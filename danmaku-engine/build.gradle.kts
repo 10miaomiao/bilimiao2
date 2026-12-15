@@ -5,6 +5,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+apply(from = rootProject.file("gradle/ios-targets.gradle.kts"))
+
 kotlin {
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi::class)
     androidTarget {
@@ -47,6 +49,7 @@ kotlin {
                 implementation("junit:junit:4.13.2")
             }
         }
+        findByName("iosMain")?.dependsOn(skikoMain)
     }
 }
 

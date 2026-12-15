@@ -49,7 +49,6 @@ kotlin {
                 implementation(compose.desktop.currentOs)
                 implementation(libs.kmp.lifecycle.viewmodel.compose)
                 implementation(libs.kodein.di.core)
-                implementation(libs.kodein.di.compose)
                 implementation(libs.kotlinx.coroutines.core)
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
                 implementation(libs.kotlinx.serialization.json)

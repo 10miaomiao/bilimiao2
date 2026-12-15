@@ -5,6 +5,8 @@ plugins {
     id("com.android.library")
 }
 
+apply(from = rootProject.file("gradle/ios-targets.gradle.kts"))
+
 // bilibili gRPC API 独立模块（KMP）
 // - 生成代码来源：:bilimiao-grpc:proto 模块的 generateProto 任务（Java sourceSet，单次生成）
 // - commonMain 源码中仅含 GRPCMethod 定义；pbandk 消息与 service stub 均为生成代码
@@ -49,12 +51,14 @@ android {
     sourceSets["main"].manifest.srcFile("src/androidMain/AndroidManifest.xml")
 }
 
-// 确保所有 Kotlin 编译（desktop/android debug/release）前先生成 proto 代码
+// 确保所有 Kotlin 编译（desktop/android/ios debug/release）前先生成 proto 代码
 tasks.configureEach {
     if (name in listOf(
             "compileKotlinDesktop",
             "compileDebugKotlinAndroid",
             "compileReleaseKotlinAndroid",
+            "compileKotlinIosArm64",
+            "compileKotlinIosSimulatorArm64",
         )
     ) {
         dependsOn(":bilimiao-grpc:proto:generateProto")

@@ -12,6 +12,8 @@ plugins {
     kotlin("plugin.serialization")
 }
 
+apply(from = rootProject.file("gradle/ios-targets.gradle.kts"))
+
 kotlin {
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi::class)
     androidTarget {
@@ -38,7 +40,6 @@ kotlin {
                 implementation(libs.kotlinx.coroutines.core)
 
                 implementation(libs.kodein.di.core)
-                implementation(libs.kodein.di.compose)
                 implementation(libs.kmp.lifecycle.viewmodel.compose)
 
                 implementation(libs.pbandk.runtime)
@@ -82,7 +83,6 @@ kotlin {
                 implementation(libs.coil.gif)
 
                 implementation(libs.kodein.di)
-                implementation(libs.kodein.di.compose)
 
                 implementation(libs.androidx.room.runtime)
                 implementation(project(":bilimiao-download"))
@@ -114,6 +114,13 @@ kotlin {
                 // 弹幕引擎
                 implementation(project(":danmaku-engine"))
                 implementation(project(":bilimiao-download"))
+            }
+        }
+        findByName("iosMain")?.apply {
+            dependencies {
+                implementation(libs.qrose)
+                implementation(libs.mediamp.api)
+                implementation(project(":danmaku-engine"))
             }
         }
     }

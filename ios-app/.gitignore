@@ -1,0 +1,6 @@
+.DS_Store
+xcuserdata/
+DerivedData/
+/build
+/shared/build
+/Frameworks/*.xcframework

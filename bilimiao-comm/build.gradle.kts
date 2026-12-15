@@ -5,6 +5,9 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+apply(from = rootProject.file("gradle/ios-targets.gradle.kts"))
+val bilimiaoEnableIos: Boolean by extra
+
 kotlin {
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi::class)
     androidTarget {
@@ -68,6 +71,14 @@ kotlin {
                 implementation(project(":danmaku-engine"))
             }
         }
+        findByName("iosMain")?.apply {
+            dependencies {
+                implementation(libs.ktor.client.darwin)
+                implementation(libs.androidx.sqlite.bundled)
+                implementation(libs.mediamp.api)
+                implementation(project(":danmaku-engine"))
+            }
+        }
     }
 }
 
@@ -75,6 +86,10 @@ kotlin {
 dependencies {
     add("kspAndroid", libs.androidx.room.compiler)
     add("kspDesktop", libs.androidx.room.compiler)
+    if (bilimiaoEnableIos) {
+        add("kspIosArm64", libs.androidx.room.compiler)
+        add("kspIosSimulatorArm64", libs.androidx.room.compiler)
+    }
     // src/test/java 下的 Android 单元测试使用 JUnit 4（对齐 app 模块）
     testImplementation(libs.junit)
 }

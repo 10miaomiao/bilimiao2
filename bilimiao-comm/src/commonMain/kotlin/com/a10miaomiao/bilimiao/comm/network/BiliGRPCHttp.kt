@@ -87,7 +87,6 @@ class BiliGRPCHttp<ReqT : Message, RespT : Message>(
             header(BiliHeaders.GRPCAcceptEncodingKey, BiliHeaders.GRPCAcceptEncodingValue)
             header(BiliHeaders.GRPCTimeOutKey, BiliHeaders.GRPCTimeOutValue)
             header(BiliHeaders.Envoriment, BiliGRPCConfig.envorienment)
-            header(BiliHeaders.TransferEncodingKey, BiliHeaders.TransferEncodingValue)
             header(BiliHeaders.TEKey, BiliHeaders.TEValue)
             header(BiliHeaders.Buvid, BilimiaoCommCore.instance.getBilibiliBuvid())
             setBody(ByteArrayContent(bodyBytes, grpcContentType))

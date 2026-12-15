@@ -31,3 +31,8 @@ include(":bilimiao-grpc:proto")
 include(":bilimiao-grpc:generator")
 include(":danmaku-engine")
 include(":benchmark")
+
+// iOS KMP 出口模块（位于 ios-app/shared，仅在显式传入 -Pbilimiao.enableIos=true 时参与构建）
+if (providers.gradleProperty("bilimiao.enableIos").orNull?.toBoolean() == true) {
+    include(":ios-app:shared")
+}
