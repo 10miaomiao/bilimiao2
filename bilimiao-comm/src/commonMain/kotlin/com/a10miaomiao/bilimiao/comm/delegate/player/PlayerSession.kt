@@ -146,7 +146,10 @@ class PlayerSession {
             savedQuality?.let { quality = it }
             qualityResolved = true
         }
-        savedFnval?.let { fnval = it }
+        savedFnval?.let {
+            // 兼容历史遗留值 2（旧版将 PLAYER_FNVAL_MP4 误设为 2，实际 B站 API 中 1 才是 MP4）
+            fnval = if (it == SettingConstants.PLAYER_FNVAL_FLV) SettingConstants.PLAYER_FNVAL_MP4 else it
+        }
         decoder = savedDecoder ?: SettingConstants.PLAYER_DECODER_DEFAULT
     }
 

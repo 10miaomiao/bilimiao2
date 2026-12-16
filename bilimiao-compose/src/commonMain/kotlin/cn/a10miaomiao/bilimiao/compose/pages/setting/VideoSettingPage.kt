@@ -72,7 +72,14 @@ private class VideoSettingPageViewModel(
         SettingConstants.PLAYER_FNVAL_MP4 to AnnotatedString("mp4(不支持2K及以上)"),
     )
 
-    fun fnvalSelectionName(value: Int) = fnvalSelection[value] ?: AnnotatedString(value.toString())
+    fun fnvalSelectionName(value: Int): AnnotatedString {
+        val normalized = if (value == SettingConstants.PLAYER_FNVAL_FLV) {
+            SettingConstants.PLAYER_FNVAL_MP4
+        } else {
+            value
+        }
+        return fnvalSelection[normalized] ?: AnnotatedString(value.toString())
+    }
     val fnvalSelectionList = fnvalSelection.keys.toList()
 
     // 视频解码器（编码流）选择：默认强制 AVC 以避免老旧设备播放 HEVC/AV1 绿屏

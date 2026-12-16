@@ -76,6 +76,7 @@ kotlin {
                 implementation(libs.ktor.client.darwin)
                 implementation(libs.androidx.sqlite.bundled)
                 implementation(libs.mediamp.api)
+                implementation(libs.mediamp.avkit)
                 implementation(project(":danmaku-engine"))
             }
         }

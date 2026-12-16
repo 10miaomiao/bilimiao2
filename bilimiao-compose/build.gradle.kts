@@ -120,6 +120,7 @@ kotlin {
             dependencies {
                 implementation(libs.qrose)
                 implementation(libs.mediamp.api)
+                implementation(libs.mediamp.avkit)
                 implementation(project(":danmaku-engine"))
             }
         }

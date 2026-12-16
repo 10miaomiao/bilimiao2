@@ -26,7 +26,7 @@ object SettingConstants {
     }
 
     const val PLAYER_FNVAL_FLV = 2
-    const val PLAYER_FNVAL_MP4 = 2
+    const val PLAYER_FNVAL_MP4 = 1
     const val PLAYER_FNVAL_DASH = 4048
 
     // 0000 0000：什么都不做
