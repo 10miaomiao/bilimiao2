@@ -22,6 +22,7 @@ import com.a10miaomiao.bilimiao.comm.network.MiaoHttp
 import com.a10miaomiao.bilimiao.comm.network.MiaoHttp.Companion.json
 import com.a10miaomiao.bilimiao.comm.utils.BiliUrlMatcher
 import com.a10miaomiao.bilimiao.comm.utils.UrlUtil
+import io.ktor.client.statement.request
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -97,7 +98,7 @@ class CoverViewModel(
      */
     fun resolveUrl(url: String) = viewModelScope.launch(Dispatchers.IO) {
         try {
-            val res = MiaoHttp(url).get()
+            val res = MiaoHttp(url).awaitCall()
             val url = res.request.url.toString()
             val urlInfo = BiliUrlMatcher.findIDByUrl(url)
             type = urlInfo[0].uppercase()
@@ -182,7 +183,7 @@ class CoverViewModel(
 
     // 番剧剧集
     private suspend fun loadEpData() {
-        val res = BangumiAPI().episodeInfo(id).call().json<ResponseResult<SeasonEpisodeInfo>>()
+        val res = BangumiAPI().episodeInfo(id).awaitCall().json<ResponseResult<SeasonEpisodeInfo>>()
         if (res.code == 0) {
             val data = res.requireData()
             val ep = data.episodes.find { it.id == id }
@@ -204,7 +205,7 @@ class CoverViewModel(
 
     // 直播间
     private suspend fun loadRoomData() {
-        val res = LiveApi().info(id).call().json<ResponseData<RoomInfo>>()
+        val res = LiveApi().info(id).awaitCall().json<ResponseData<RoomInfo>>()
         if (res.isSuccess) {
             val data = res.requireData()
             withContext(Dispatchers.Main) {
@@ -220,7 +221,7 @@ class CoverViewModel(
 
     // 专栏
     private suspend fun loadCvData() {
-        val res = ArticleAPI().info(id).call().json<ResponseData<ArticleInfo>>()
+        val res = ArticleAPI().info(id).awaitCall().json<ResponseData<ArticleInfo>>()
         if (res.isSuccess) {
             val data = res.requireData()
             withContext(Dispatchers.Main) {
@@ -236,7 +237,7 @@ class CoverViewModel(
 
     // 音频
     private suspend fun loadAuData() {
-        val res = AudioAPI().info(id).call().json<ResponseData<AudioInfo>>()
+        val res = AudioAPI().info(id).awaitCall().json<ResponseData<AudioInfo>>()
         if (res.isSuccess) {
             val data = res.requireData()
             withContext(Dispatchers.Main) {
