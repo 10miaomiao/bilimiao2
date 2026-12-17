@@ -107,7 +107,7 @@ pbandk-genlib = { group="pro.streem.pbandk", name="protoc-gen-pbandk-lib", versi
 # database
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
-androidx-sqlite-bundled = { group = "androidx.sqlite", name = "sqlite-bundled", version = "2.5.2" }
+androidx-sqlite-bundled = { group = "androidx.sqlite", name = "sqlite-bundled", version = "2.7.1" }
 # image loading
 
 # third party

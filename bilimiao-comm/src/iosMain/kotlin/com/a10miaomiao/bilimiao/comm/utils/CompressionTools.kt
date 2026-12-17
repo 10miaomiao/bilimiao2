@@ -69,8 +69,44 @@ actual object CompressionTools {
     }
 
     actual fun decompressXML(data: ByteArray): ByteArray {
-        // B站弹幕 XML 使用 raw deflate（无 zlib 头），windowBits = -15
-        return inflateWithWindowBits(data, windowBits = -15)
+        if (data.isEmpty()) return data
+        // iOS Ktor Darwin 引擎底层使用 NSURLSession，会自动透明解压 Content-Encoding: deflate/gzip；
+        // 若收到的数据已经是明文 XML（如 <?xml ... 或 <i>...），直接返回，避免二次 inflate 失败返回空数组。
+        if (looksLikeXml(data)) {
+            return data
+        }
+        // B站弹幕 XML 原始流为 raw deflate（无 zlib 头），windowBits = -15
+        val rawDeflate = inflateWithWindowBits(data, windowBits = -15)
+        if (rawDeflate.isNotEmpty()) {
+            return rawDeflate
+        }
+        // 兼容可能带 gzip 或 zlib 头的响应
+        val gzip = inflateWithWindowBits(data, windowBits = 16 + 15)
+        if (gzip.isNotEmpty()) {
+            return gzip
+        }
+        return inflateWithWindowBits(data, windowBits = 15)
+    }
+
+    private fun looksLikeXml(data: ByteArray): Boolean {
+        var i = 0
+        // 跳过 UTF-8 BOM
+        if (data.size >= 3 &&
+            data[0] == 0xEF.toByte() &&
+            data[1] == 0xBB.toByte() &&
+            data[2] == 0xBF.toByte()
+        ) {
+            i = 3
+        }
+        while (i < data.size) {
+            val b = data[i].toInt() and 0xFF
+            if (b == ' '.code || b == '\t'.code || b == '\r'.code || b == '\n'.code) {
+                i++
+            } else {
+                return b == '<'.code
+            }
+        }
+        return false
     }
 
     actual fun decompressGzip(data: ByteArray): ByteArray {

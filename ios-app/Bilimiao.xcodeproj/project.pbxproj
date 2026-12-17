@@ -10,12 +10,14 @@
 		A10000010000000000000001 /* BilimiaoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000001 /* BilimiaoApp.swift */; };
 		A10000020000000000000001 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000001 /* ContentView.swift */; };
 		A10000030000000000000001 /* ComposeRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000030000000000000001 /* ComposeRootView.swift */; };
+		A10000040000000000000001 /* sqlite3_stubs.c in Sources */ = {isa = PBXBuildFile; fileRef = A20000040000000000000001 /* sqlite3_stubs.c */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A20000010000000000000001 /* BilimiaoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BilimiaoApp.swift; sourceTree = "<group>"; };
 		A20000020000000000000001 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A20000030000000000000001 /* ComposeRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposeRootView.swift; sourceTree = "<group>"; };
+		A20000040000000000000001 /* sqlite3_stubs.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = sqlite3_stubs.c; sourceTree = "<group>"; };
 		A20000050000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A20000060000000000000001 /* Bilimiao.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Bilimiao.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -54,8 +56,17 @@
 				A20000010000000000000001 /* BilimiaoApp.swift */,
 				A20000020000000000000001 /* ContentView.swift */,
 				A20000030000000000000001 /* ComposeRootView.swift */,
+				A40000040000000000000001 /* Support */,
 			);
 			path = Bilimiao;
+			sourceTree = "<group>";
+		};
+		A40000040000000000000001 /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				A20000040000000000000001 /* sqlite3_stubs.c */,
+			);
+			path = Support;
 			sourceTree = "<group>";
 		};
 		A40000050000000000000001 /* Products */ = {
@@ -173,6 +184,7 @@
 				A10000010000000000000001 /* BilimiaoApp.swift in Sources */,
 				A10000020000000000000001 /* ContentView.swift in Sources */,
 				A10000030000000000000001 /* ComposeRootView.swift in Sources */,
+				A10000040000000000000001 /* sqlite3_stubs.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
