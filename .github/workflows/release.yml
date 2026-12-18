@@ -1,9 +1,9 @@
 name: Release CI
 
-# 一次 tag 推送产出 Android APK + 桌面端 MSI，发布到同一个 Release。
+# 一次 tag 推送产出 Android APK + 桌面端 MSI/ZIP + iOS IPA，发布到同一个 Release。
 #
-# 设计要点：两个构建 job 在各自 runner 上并行跑，只负责产出入库（upload-artifact）；
-# 最后由 release job 等两者都成功后统一下载并一次性创建 Release。
+# 设计要点：三个构建 job 在各自 runner 上并行跑，只负责产出入库（upload-artifact）；
+# 最后由 release job 等三者都成功后统一下载并一次性创建 Release。
 # 好处是 Release 一旦出现就是完整的，且不存在两个 job 并发创建同一个 Release 的竞态
 # （并发时后到的那个会收到 422 already_exists）；任一构建失败则整个 Release 不会发布。
 
@@ -138,9 +138,94 @@ jobs:
         path: release/*
         if-no-files-found: error
 
-  # 发布：等两个构建都成功后才运行，集中下载产物并一次性创建 Release
+  # iOS 端：macos-15 上通过 xcodebuild 产出未签名的 IPA（供巨魔/AltStore/重签工具安装）
+  ios:
+    runs-on: macos-15
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up JDK 21
+      uses: actions/setup-java@v4
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+        cache: gradle
+    - name: Cache Kotlin/Native toolchain
+      # ~/.konan 存放 Kotlin/Native 编译器与 LLVM/sysroot 依赖（约 1GB），缓存后免去每次下载解压
+      uses: actions/cache@v4
+      with:
+        path: ~/.konan
+        key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+        restore-keys: |
+          konan-${{ runner.os }}-${{ runner.arch }}-
+    - name: Grant execute permission for gradlew
+      run: chmod +x gradlew
+    - name: Resolve version
+      # tag 推送时同步覆盖 gradle.properties 中的版本号，使 Xcode Build Phase 调用的
+      # gradlew（生成 IosBuildConfig）与 Info.plist 的版本保持一致；
+      # 手动触发时沿用 gradle.properties 里的版本号。
+      run: |
+        if [ "${{ github.event_name }}" = "push" ]; then
+          tag="${GITHUB_REF_NAME}"
+          case "$tag" in
+            *-*)
+              version_name="${tag%%-*}"
+              version_suffix="${tag#*-}"
+              ;;
+            *)
+              version_name="$tag"
+              version_suffix=""
+              ;;
+          esac
+          sed -i '' "s/^bilimiao.versionName=.*/bilimiao.versionName=${version_name}/" gradle.properties
+          sed -i '' "s/^bilimiao.versionSuffix=.*/bilimiao.versionSuffix=${version_suffix}/" gradle.properties
+        else
+          version_name=$(grep '^bilimiao.versionName=' gradle.properties | cut -d'=' -f2-)
+        fi
+        # Kotlin/Native Release 链接需要较大堆内存，默认 3g 会触发 OOM
+        sed -i '' "s/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx5120m -Dfile.encoding=UTF-8/" gradle.properties
+        version_code=$(grep '^bilimiao.versionCode=' gradle.properties | cut -d'=' -f2-)
+        echo "IOS_VERSION_NAME=${version_name}" >> "$GITHUB_ENV"
+        echo "IOS_VERSION_CODE=${version_code}" >> "$GITHUB_ENV"
+    - name: Build Kotlin framework with Gradle
+      # 先单独跑 Kotlin/Native 编译链接：日志实时输出、可看到各任务耗时（xcodebuild 会缓冲脚本输出）。
+      # 随后 xcodebuild 的 Build Phase 复用同一个 Gradle daemon，link 任务已是 UP-TO-DATE，只做拷贝。
+      run: ./gradlew -Pbilimiao.enableIos=true :ios-app:shared:linkReleaseFrameworkIosArm64
+    - name: Build iOS app with xcodebuild
+      run: |
+        xcodebuild \
+          -project ios-app/Bilimiao.xcodeproj \
+          -scheme Bilimiao \
+          -configuration Release \
+          -sdk iphoneos \
+          -destination "generic/platform=iOS" \
+          -derivedDataPath ios-app/build/DerivedData \
+          CODE_SIGN_IDENTITY="" \
+          CODE_SIGNING_REQUIRED=NO \
+          CODE_SIGNING_ALLOWED=NO \
+          MARKETING_VERSION="${{ env.IOS_VERSION_NAME }}" \
+          CURRENT_PROJECT_VERSION="${{ env.IOS_VERSION_CODE }}" \
+          build
+    - name: Package IPA
+      run: |
+        APP_PATH="ios-app/build/DerivedData/Build/Products/Release-iphoneos/Bilimiao.app"
+        if [ ! -d "$APP_PATH" ]; then
+          echo "未找到构建产物：$APP_PATH" >&2
+          exit 1
+        fi
+        mkdir -p release Payload
+        cp -R "$APP_PATH" Payload/
+        zip -r -y "release/bilimiao-ios-${{ github.ref_name }}.ipa" Payload
+    - name: Upload iOS artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: bilimiao-ios-${{ github.ref_name }}
+        path: release/*.ipa
+        if-no-files-found: error
+
+  # 发布：等三个构建都成功后才运行，集中下载产物并一次性创建 Release
   release:
-    needs: [android, desktop]
+    needs: [android, desktop, ios]
     runs-on: ubuntu-latest
 
     steps:
