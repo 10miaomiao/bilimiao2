@@ -4,6 +4,7 @@ enum class DownloadType {
     VIDEO,
     BANGUMI
 }
+
 data class DownloadInfo(
     val dir_path: String,
     val media_type: Int,
@@ -17,8 +18,21 @@ data class DownloadInfo(
     val cid: Long,
     val type: DownloadType,
     val items: MutableList<DownloadItemInfo>,
-//    val owner_id: Long,
-)
+    val time_update_stamp: Long = 0L,
+    val bvid: String? = null,
+) {
+    val completedCount: Int
+        get() = items.count { it.is_completed }
+
+    val progress: Float
+        get() = if (total_bytes > 0L) {
+            (downloaded_bytes.toFloat() / total_bytes.toFloat()).coerceIn(0f, 1f)
+        } else if (items.isNotEmpty()) {
+            completedCount.toFloat() / items.size.toFloat()
+        } else {
+            0f
+        }
+}
 
 data class DownloadItemInfo(
     val dir_path: String,
@@ -34,4 +48,11 @@ data class DownloadItemInfo(
     val index_title: String,
     val cid: Long,
     val epid: Long,
+    val page: Int = 0,
+    val sort_index: Int = 0,
+    val index: String = "",
+    val quality_description: String = "",
+    val total_time_milli: Long = 0L,
+    val danmaku_count: Int = 0,
+    val time_update_stamp: Long = 0L,
 )

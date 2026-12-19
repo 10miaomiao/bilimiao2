@@ -99,7 +99,20 @@ abstract class BaseDownloadService(
             ?.forEach {
                 list.addAll(readDownloadDirectory(it))
             }
-        downloadList = list.reversed().toMutableList()
+        // 按合集分组：合集之间按最新更新/创建时间降序排列，合集内保持分P/分集正序
+        val grouped = list.groupBy { entry ->
+            if (entry.entry.ep != null) {
+                "ep_${entry.entry.season_id ?: entry.pageDirPath}"
+            } else {
+                "av_${entry.entry.avid ?: entry.pageDirPath}"
+            }
+        }
+        downloadList = grouped.values
+            .sortedByDescending { entries ->
+                entries.maxOfOrNull { maxOf(it.entry.time_update_stamp, it.entry.time_create_stamp) } ?: 0L
+            }
+            .flatMap { entries -> entries.sortedWith(downloadEntryComparator) }
+            .toMutableList()
         // 通知 UI 列表已更新
         downloadListVersion.value++
     }
@@ -112,15 +125,19 @@ abstract class BaseDownloadService(
             ?.filter { pageDir -> pageDir.isDirectory }
             ?.map { File(it.path, "entry.json") }
             ?.filter { it.exists() }
-            ?.map {
-                val entryJson = it.readText()
-                val entry = MiaoJson.fromJson<BiliDownloadEntryInfo>(entryJson)
-                BiliDownloadEntryAndPathInfo(
-                    entry = entry,
-                    entryDirPath = it.parent,
-                    pageDirPath = it.parentFile.parent
-                )
-            } ?: emptyList()
+            ?.mapNotNull { file ->
+                runCatching {
+                    val entryJson = file.readText()
+                    val entry = MiaoJson.fromJson<BiliDownloadEntryInfo>(entryJson)
+                    BiliDownloadEntryAndPathInfo(
+                        entry = entry,
+                        entryDirPath = file.parent,
+                        pageDirPath = file.parentFile.parent
+                    )
+                }.getOrNull()
+            }
+            ?.sortedWith(downloadEntryComparator)
+            ?: emptyList()
     }
 
     /**
@@ -177,11 +194,13 @@ abstract class BaseDownloadService(
      * 开始任务
      */
     fun startDownload(biliDownInfo: BiliDownloadEntryAndPathInfo) = scope.launch {
-        // 取消当前任务
-        downloadManager?.cancel()
-        audioDownloadManager?.cancel()
+        // 取消当前任务并等待旧写入协程彻底退出，避免新旧任务并发写入同一 m4s 文件
+        val oldVideoManager = downloadManager
+        val oldAudioManager = audioDownloadManager
         downloadManager = null
         audioDownloadManager = null
+        oldVideoManager?.cancelAndJoin()
+        oldAudioManager?.cancelAndJoin()
         // 开始任务/继续任务
         val entryDir = File(biliDownInfo.entryDirPath)
         val danmakuXMLFile = File(entryDir, "danmaku.xml")
@@ -457,7 +476,7 @@ abstract class BaseDownloadService(
     override fun onTaskRunning(info: CurrentDownloadInfo) {
         // 获取视频文件长度
         if (info.progress == 0L && info.size != 0L) {
-            (curMediaFileInfo as BiliDownloadMediaFileInfo.Type2)?.let {
+            (curMediaFileInfo as? BiliDownloadMediaFileInfo.Type2)?.let {
                 if (it.video[0].size == 0L && info.size != 0L) {
                     it.video[0].size = info.size
                     val mediaJsonStr = MiaoJson.toJson(it)
@@ -594,4 +613,89 @@ object NoopDownloadNotifier : DownloadNotifier {
     override fun showCompletedStatusNotify(info: CurrentDownloadInfo) {}
     override fun showErrorStatusNotify(info: CurrentDownloadInfo) {}
     override fun cancel() {}
+}
+
+/**
+ * 统一下载分P/分集正序比较器：
+ * - 视频分P：按 page_data.page 升序，其次按 cid 升序
+ * - 番剧分集：按 ep.sort_index 升序（若两者都为 0 或相等），其次 ep.page 升序，
+ *   其次 ep.index 自然序（数字/小数优先，非数字自然分段），最后 ep.episode_id 兜底
+ */
+internal val downloadEntryComparator: Comparator<BiliDownloadEntryAndPathInfo> = Comparator { a, b ->
+    compareDownloadEntry(a.entry, b.entry)
+}
+
+internal fun compareDownloadEntry(a: BiliDownloadEntryInfo, b: BiliDownloadEntryInfo): Int {
+    val pageA = a.page_data
+    val pageB = b.page_data
+    if (pageA != null && pageB != null) {
+        val pageCmp = pageA.page.compareTo(pageB.page)
+        if (pageCmp != 0) return pageCmp
+        return pageA.cid.compareTo(pageB.cid)
+    }
+
+    val epA = a.ep
+    val epB = b.ep
+    if (epA != null && epB != null) {
+        val sortIdxA = epA.sort_index
+        val sortIdxB = epB.sort_index
+        if (sortIdxA > 0 && sortIdxB > 0 && sortIdxA != sortIdxB) {
+            return sortIdxA.compareTo(sortIdxB)
+        }
+        val epPageA = epA.page
+        val epPageB = epB.page
+        if (epPageA > 0 && epPageB > 0 && epPageA != epPageB) {
+            return epPageA.compareTo(epPageB)
+        }
+        val indexCmp = compareNaturalIndex(epA.index, epB.index)
+        if (indexCmp != 0) return indexCmp
+        return epA.episode_id.compareTo(epB.episode_id)
+    }
+
+    return 0
+}
+
+/**
+ * 自然序比较番剧集号（如 "1" < "2" < "10" < "12.5" < "PV" < "SP1" < "SP2"）。
+ */
+internal fun compareNaturalIndex(a: String, b: String): Int {
+    val sa = a.trim()
+    val sb = b.trim()
+    if (sa == sb) return 0
+
+    val numA = sa.toDoubleOrNull()
+    val numB = sb.toDoubleOrNull()
+    if (numA != null && numB != null) {
+        return numA.compareTo(numB)
+    }
+    if (numA != null) return -1
+    if (numB != null) return 1
+
+    var i = 0
+    var j = 0
+    while (i < sa.length && j < sb.length) {
+        val ca = sa[i]
+        val cb = sb[j]
+        if (ca.isDigit() && cb.isDigit()) {
+            var iEnd = i
+            while (iEnd < sa.length && sa[iEnd].isDigit()) iEnd++
+            var jEnd = j
+            while (jEnd < sb.length && sb[jEnd].isDigit()) jEnd++
+            val partA = sa.substring(i, iEnd).trimStart('0')
+            val partB = sb.substring(j, jEnd).trimStart('0')
+            if (partA.length != partB.length) {
+                return partA.length.compareTo(partB.length)
+            }
+            val numStrCmp = partA.compareTo(partB)
+            if (numStrCmp != 0) return numStrCmp
+            i = iEnd
+            j = jEnd
+        } else {
+            val charCmp = ca.lowercaseChar().compareTo(cb.lowercaseChar())
+            if (charCmp != 0) return charCmp
+            i++
+            j++
+        }
+    }
+    return sa.length.compareTo(sb.length)
 }

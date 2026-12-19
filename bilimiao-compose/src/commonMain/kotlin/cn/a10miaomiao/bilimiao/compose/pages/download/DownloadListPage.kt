@@ -4,14 +4,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -24,7 +23,9 @@ import cn.a10miaomiao.bilimiao.compose.common.localContentInsets
 import cn.a10miaomiao.bilimiao.compose.common.mypage.PageConfig
 import cn.a10miaomiao.bilimiao.compose.common.mypage.PageListener
 import cn.a10miaomiao.bilimiao.compose.common.navigation.PageNavigation
+import cn.a10miaomiao.bilimiao.compose.pages.bangumi.BangumiDetailPage
 import cn.a10miaomiao.bilimiao.compose.pages.download.components.DownloadListItem
+import cn.a10miaomiao.bilimiao.compose.pages.video.VideoDetailPage
 import com.a10miaomiao.bilimiao.comm.mypage.myMenu
 import com.a10miaomiao.bilimiao.comm.toast.GlobalToaster
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,99 +86,90 @@ internal class DownloadListPageViewModel(
         }
     }
 
-    fun filterDownloadList(
+    /**
+     * 先按 (type, id) 完整聚合全部合集并排序（避免不相邻分P拆成多张卡片），
+     * 再按状态筛选，保证总数、下载中数、已完成数口径一致。
+     */
+    fun groupDownloadList(
         list: List<BiliDownloadEntryAndPathInfo>,
-        status: Int,
     ): List<DownloadInfo> {
-        val result = mutableListOf<DownloadInfo>()
-        list.filter {
-            if (status == 1) {
-                !it.entry.is_completed
-            } else if (status == 2) {
-                it.entry.is_completed
-            } else {
-                true
-            }
-        }.forEach {
-            val biliEntry = it.entry
-            var indexTitle = ""
-            var itemTitle = ""
-            var id = 0L
-            var cid = 0L
-            var epid = 0L
-            var type = DownloadType.VIDEO
-            val page = biliEntry.page_data
-            if (page != null) {
-                id = biliEntry.avid!!
-                indexTitle = page.download_title ?: "unknown"
-                cid = page.cid
-                type = DownloadType.VIDEO
-                itemTitle = page.part ?: "unknown"
-            }
-            val ep = biliEntry.ep
-            val source = biliEntry.source
-            if (ep != null && source != null) {
-                id = biliEntry.season_id!!.toLong()
-                indexTitle = ep.index_title
-                epid = ep.episode_id
-                cid = source.cid
-                type = DownloadType.BANGUMI
-                itemTitle = if (ep.index_title.isNotBlank()) {
-                    ep.index_title
-                } else {
-                    ep.index
-                }
-            }
-            val item = DownloadItemInfo(
-                dir_path = it.entryDirPath,
-                media_type = biliEntry.media_type,
-                has_dash_audio = biliEntry.has_dash_audio,
-                is_completed = biliEntry.is_completed,
-                total_bytes = biliEntry.total_bytes,
-                downloaded_bytes = biliEntry.downloaded_bytes,
-                title = itemTitle,
-                cover = biliEntry.cover,
-                id = id,
-                type = type,
-                cid = cid,
-                epid = epid,
-                index_title = indexTitle,
-            )
-            val last = result.lastOrNull()
-            if (last != null
-                && last.type == item.type
-                && last.id == item.id
-            ) {
-                if (last.is_completed && !item.is_completed) {
-                    last.is_completed = false
-                }
-                last.items.add(item)
-            } else {
-                result.add(
-                    DownloadInfo(
-                        dir_path = it.pageDirPath,
-                        media_type = biliEntry.media_type,
-                        has_dash_audio = biliEntry.has_dash_audio,
-                        is_completed = biliEntry.is_completed,
-                        total_bytes = biliEntry.total_bytes,
-                        downloaded_bytes = biliEntry.downloaded_bytes,
-                        title = biliEntry.title,
-                        cover = biliEntry.cover,
-                        cid = cid,
-                        id = id,
-                        type = type,
-                        items = mutableListOf(item)
-                    )
-                )
-            }
+        val groupMap = LinkedHashMap<Pair<DownloadType, Long>, MutableList<BiliDownloadEntryAndPathInfo>>()
+        list.forEach { entryInfo ->
+            val item = entryInfo.toDownloadItemInfo()
+            val key = item.type to item.id
+            groupMap.getOrPut(key) { mutableListOf() }.add(entryInfo)
         }
-        return result
+
+        return groupMap.values.mapNotNull { entries ->
+            if (entries.isEmpty()) return@mapNotNull null
+            val firstEntry = entries[0]
+            val items = entries
+                .map { it.toDownloadItemInfo() }
+                .sortedWith(downloadItemComparator)
+                .toMutableList()
+            val firstItem = items[0]
+            val totalBytes = items.sumOf { it.total_bytes }
+            val downloadedBytes = items.sumOf { it.downloaded_bytes }
+            val isCompleted = items.all { it.is_completed }
+            val latestUpdate = items.maxOfOrNull { it.time_update_stamp } ?: 0L
+            DownloadInfo(
+                dir_path = firstEntry.pageDirPath,
+                media_type = firstEntry.entry.media_type,
+                has_dash_audio = firstEntry.entry.has_dash_audio,
+                is_completed = isCompleted,
+                total_bytes = totalBytes,
+                downloaded_bytes = downloadedBytes,
+                title = firstEntry.entry.title,
+                cover = firstEntry.entry.cover,
+                cid = firstItem.cid,
+                id = firstItem.id,
+                type = firstItem.type,
+                items = items,
+                time_update_stamp = latestUpdate,
+                bvid = firstEntry.entry.bvid,
+            )
+        }.sortedByDescending { it.time_update_stamp }
+    }
+
+    fun filterGroupedList(
+        grouped: List<DownloadInfo>,
+        status: Int,
+    ): List<DownloadInfo> = when (status) {
+        1 -> grouped.filter { !it.is_completed }
+        2 -> grouped.filter { it.is_completed }
+        else -> grouped
     }
 
     fun toDetailPage(item: DownloadInfo) {
-        pageNavigation.navigate(DownloadDetailPage(
-            path = item.dir_path
-        ))
+        pageNavigation.navigate(
+            DownloadDetailPage(
+                path = item.dir_path
+            )
+        )
+    }
+
+    fun openOriginPage(item: DownloadInfo) {
+        when (item.type) {
+            DownloadType.BANGUMI -> {
+                pageNavigation.navigate(BangumiDetailPage(id = item.id.toString()))
+            }
+            DownloadType.VIDEO -> {
+                val targetId = item.bvid?.takeIf { it.isNotBlank() } ?: item.id.toString()
+                pageNavigation.navigate(VideoDetailPage(id = targetId))
+            }
+        }
+    }
+
+    fun deleteGroup(info: DownloadInfo) {
+        val currentTask = curDownload.value
+        if (currentTask != null && currentTask.parentId == info.id.toString()) {
+            downloadManager.cancelDownload(currentTask.taskId)
+        }
+        info.items.forEach { item ->
+            downloadManager.deleteDownload(info.dir_path, item.dir_path)
+        }
+        GlobalToaster.show("已删除：${info.title}")
+        downloadList.value = downloadManager.downloadList
     }
 
     fun openBiliDownOutGithubWebsite() {
@@ -189,7 +181,6 @@ internal class DownloadListPageViewModel(
         GlobalToaster.show("已复制路径到剪切板")
     }
 }
-
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -213,15 +204,25 @@ internal fun DownloadListPageContent(
     var status by remember { mutableStateOf(0) }
     val downloadList by viewModel.downloadList.collectAsState()
     val curDownload by viewModel.curDownload.collectAsState()
-    val list = remember(downloadList, status) {
-        viewModel.filterDownloadList(downloadList, status)
+    val groupedList = remember(downloadList) {
+        viewModel.groupDownloadList(downloadList)
+    }
+    val list = remember(groupedList, status) {
+        viewModel.filterGroupedList(groupedList, status)
+    }
+    val downloadingCount = remember(groupedList) { groupedList.count { !it.is_completed } }
+    val completedCount = remember(groupedList) { groupedList.count { it.is_completed } }
+    val totalSizeText = remember(groupedList) {
+        formatFileSize(groupedList.sumOf { it.total_bytes })
     }
 
     var showHelpDialog by remember { mutableStateOf(false) }
+    var pendingDeleteGroup by remember { mutableStateOf<DownloadInfo?>(null) }
+
     PageListener(
         pageConfigId,
         onMenuItemClick = { menuItem ->
-            when(menuItem.key) {
+            when (menuItem.key) {
                 0 -> showHelpDialog = true
             }
         }
@@ -233,14 +234,14 @@ internal fun DownloadListPageContent(
             onDismissRequest = { showHelpDialog = false },
             title = { Text(text = "下载路径") },
             text = {
-                Column() {
-                    Text(text = "视频下载文件夹为：${downloadPath}")
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(text = "视频下载文件夹为：$downloadPath")
                     Text(text = "目录结构与B站官方客户端保持一致，可与B站官方客户端相互复制缓存文件")
-                    Text(text = "如需导出视频文件可使用BiliDownOut导出")
+                    Text(text = "如需导出视频文件可使用 BiliDownOut 导出")
                 }
             },
             confirmButton = {
-                Row() {
+                Row {
                     TextButton(
                         onClick = {
                             viewModel.openBiliDownOutGithubWebsite()
@@ -269,63 +270,129 @@ internal fun DownloadListPageContent(
         )
     }
 
+    pendingDeleteGroup?.let { group ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteGroup = null },
+            title = { Text(text = "删除合集") },
+            text = {
+                Text(text = "确定要删除「${group.title}」的全部 ${group.items.size} 个本地缓存吗？此操作无法撤销。")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteGroup(group)
+                        pendingDeleteGroup = null
+                    }
+                ) {
+                    Text(
+                        text = "删除",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteGroup = null }) {
+                    Text("取消")
+                }
+            }
+        )
+    }
 
     LazyColumn(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .padding(start = windowInsets.leftDp.dp, end = windowInsets.rightDp.dp)
     ) {
-        item {
+        item(key = "top_inset") {
             Spacer(modifier = Modifier.height(windowInsets.topDp.dp))
         }
-        item {
+        item(key = "filter_bar") {
             Row(
-                modifier = Modifier.padding(horizontal = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FilterChip(
                     selected = status == 0,
-                    onClick = {
-                        status = 0
-                    },
-                    label = {
-                        Text(text = "全部")
-                    }
+                    onClick = { status = 0 },
+                    label = { Text(text = "全部 (${groupedList.size})") }
                 )
                 FilterChip(
                     selected = status == 1,
-                    onClick = {
-                        status = 1
-                    },
-                    label = {
-                        Text(text = "下载中")
-                    }
+                    onClick = { status = 1 },
+                    label = { Text(text = "下载中 ($downloadingCount)") }
                 )
                 FilterChip(
                     selected = status == 2,
-                    onClick = {
-                        status = 2
-                    },
-                    label = {
-                        Text(text = "下载完成")
+                    onClick = { status = 2 },
+                    label = { Text(text = "已完成 ($completedCount)") }
+                )
+                if (totalSizeText.isNotBlank()) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = totalSizeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        if (list.isEmpty()) {
+            item(key = "empty_state") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 80.dp, horizontal = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(48.dp),
+                            tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+                        )
+                        Text(
+                            text = when (status) {
+                                1 -> "没有正在下载的任务"
+                                2 -> "没有已完成的缓存"
+                                else -> "暂无下载任务"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
                     }
+                }
+            }
+        } else {
+            items(
+                items = list,
+                key = { "${it.type.name}_${it.id}_${it.dir_path}" },
+            ) { item ->
+                DownloadListItem(
+                    curDownload = curDownload,
+                    item = item,
+                    onClick = {
+                        viewModel.toDetailPage(item)
+                    },
+                    onOpenOriginClick = {
+                        viewModel.openOriginPage(item)
+                    },
+                    onDeleteClick = {
+                        pendingDeleteGroup = item
+                    },
                 )
             }
         }
-        items(
-            list,
-        ) {
-            DownloadListItem(
-                curDownload = curDownload,
-                item = it,
-                onClick = {
-                    viewModel.toDetailPage(it)
-                }
-            )
-        }
-        item {
+        item(key = "bottom_inset") {
             Spacer(modifier = Modifier.height(windowInsets.bottom))
         }
     }
-
 }
