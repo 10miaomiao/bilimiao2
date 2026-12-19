@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.systemGesturesPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -52,12 +54,12 @@ val VIDEO_GESTURE_MOUSE_MOVE_SHOW_CONTROLLER_DURATION = 3.seconds
 val VIDEO_GESTURE_TOUCH_SHOW_CONTROLLER_DURATION = 3.seconds
 
 /**
- * 手势区域距屏幕顶部的边距.
+ * 手势区域距屏幕边缘的最小边距.
  *
- * 全屏沉浸时状态栏被隐藏, 顶部这一条不接管手势(含水平快进), 系统的「从顶部边缘下滑
- * 唤出状态栏」才能第一次就生效; 否则下滑只会调到亮度/音量或触发临时的快进预览.
+ * 统一与 [WindowInsets.systemGestures] 取并集（每边至少 24dp），
+ * 避免全屏沉浸或手势导航下边缘手势（顶部下滑唤出状态栏、左右侧滑返回、底部上滑等）被播放器手势层拦截。
  */
-private val GESTURE_AREA_TOP_INSET = 24.dp
+private val GESTURE_AREA_MIN_INSET = 24.dp
 
 /**
  * 条件性地应用 Modifier, 替代原 animeko 的 `ifThen`.
@@ -288,10 +290,18 @@ fun PlayerGestureHost(
 
         // 替代原 animeko 的 rememberUiMonoTasker (鼠标移动延迟隐藏)
         val mouseMoveScope = rememberCoroutineScope()
+        val gestureSafeInsets = WindowInsets.systemGestures.union(
+            WindowInsets(
+                left = GESTURE_AREA_MIN_INSET,
+                top = GESTURE_AREA_MIN_INSET,
+                right = GESTURE_AREA_MIN_INSET,
+                bottom = GESTURE_AREA_MIN_INSET,
+            ),
+        )
         Box(
             gestureModifier
-                // 顶部 24dp 不接管任何手势, 交给系统的「从顶部边缘下滑唤出状态栏」
-                .padding(top = GESTURE_AREA_TOP_INSET)
+                // 统一避开系统手势区域且每边至少留出 24dp，交给系统边缘手势
+                .windowInsetsPadding(gestureSafeInsets)
                 .combineClickableWithFamilyGesture()
                 .thenIf(family.swipeToSeek && enableSwipeToSeek) {
                     val swipeSeekInteraction = rememberSwipeSeekInteraction(
@@ -366,14 +376,6 @@ fun PlayerGestureHost(
         ) {
             Row(
                 Modifier.matchParentSize()
-                    .thenIf(
-                        family.swipeLhsForBrightness ||
-                                family.swipeRhsForVolume ||
-                                family.swipeMidForFullscreen ||
-                                family.longPressForFastSkip,
-                    ) {
-                        systemGesturesPadding()
-                    }
                     .thenIf(family.longPressForFastSkip && fastSkipEnabled) {
                         fastSkipState?.let {
                             longPressFastSkip(it, SkipDirection.FORWARD)
