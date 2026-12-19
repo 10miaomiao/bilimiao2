@@ -352,7 +352,8 @@ private fun MyFollowPageContent() {
                 }
             },
             confirmButton = {
-                if (selectedTag.isEmpty()) {
+                val selectedTagIds = selectedTag.keys.filter { it != 0 }
+                if (selectedTagIds.isEmpty()) {
                     TextButton(onClick = {
                         viewModel.addUserTags(
                             user = selectedUser,
@@ -364,10 +365,9 @@ private fun MyFollowPageContent() {
                     }
                 } else {
                     TextButton(onClick = {
-                        val tagMap = selectedTag.toMap()
                         viewModel.addUserTags(
                             user = selectedUser,
-                            tagIds = tagMap.keys.filter { it != 0 },
+                            tagIds = selectedTagIds,
                         )
                         viewModel.clearUserTagSetDialogState()
                     }) {

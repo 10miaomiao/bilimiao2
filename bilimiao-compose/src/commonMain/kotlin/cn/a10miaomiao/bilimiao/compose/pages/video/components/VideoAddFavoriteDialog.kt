@@ -184,6 +184,11 @@ class VideoAddFavoriteDialogState(
         val delIds = list
             .filter { it.fav_state == 1 && !(selectedMap[it.id] ?: true) }
             .map { it.id }
+        if (addIds.isEmpty() && delIds.isEmpty()) {
+            // 没有任何变更时直接关闭，避免空参数请求被服务端判为「参数错误」
+            dismiss()
+            return
+        }
         requestFavorite(favIds, addIds, delIds)
     }
 
