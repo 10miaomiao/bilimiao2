@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
@@ -598,12 +599,14 @@ fun BiliVideoScaffold(
             // min(宽, 高)、距底按画面高度；控制器显示时仍避让到底栏上方）
             subtitleStyle = subtitleStyle,
             topBar = {
-                PlayerTopBar(
-                    title = currentSource?.title ?: "",
-                    isFullscreen = displayMode == PlayerDisplayMode.Fullscreen,
-                    onExitFullscreen = onExitFullscreen,
-                    onClose = onBack,
-                    actions = {
+                Column {
+                    PlayerFullscreenStatusBar(visible = isFullscreen)
+                    PlayerTopBar(
+                        title = currentSource?.title ?: "",
+                        isFullscreen = displayMode == PlayerDisplayMode.Fullscreen,
+                        onExitFullscreen = onExitFullscreen,
+                        onClose = onBack,
+                        actions = {
                         // 小屏（非全屏）播放器顶栏空间有限，选集/播放列表入口只在全屏控制器中显示
                         if (isFullscreen) {
                             // 选集入口（分P / 剧集），对齐旧版播放器顶栏的拓展按钮
@@ -685,6 +688,7 @@ fun BiliVideoScaffold(
                         )
                     },
                 )
+                }
             },
             video = {
                 // 16:9 / 4:3 时把画面框按目标比例居中（对齐旧版 GSY 的测量逻辑：

@@ -1,6 +1,8 @@
 package cn.a10miaomiao.bilimiao.ios
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -28,10 +30,15 @@ import cn.a10miaomiao.bilimiao.compose.common.proxy.ProxyRepositoryIos
 import cn.a10miaomiao.bilimiao.compose.components.dialogs.MessageDialogState
 import cn.a10miaomiao.bilimiao.compose.components.player.BiliVideoScaffold
 import cn.a10miaomiao.bilimiao.compose.platform.IosComposePlatformContext
+import cn.a10miaomiao.bilimiao.compose.platform.IosOrientationManager
+import cn.a10miaomiao.bilimiao.compose.platform.IosSystemBarsManager
+import cn.a10miaomiao.bilimiao.compose.platform.LocalSystemBarsController
+import cn.a10miaomiao.bilimiao.compose.platform.SystemBarsControllerIos
 import cn.a10miaomiao.bilimiao.compose.store.RegionStore
 import com.a10miaomiao.bilimiao.comm.BilimiaoCommCore
 import com.a10miaomiao.bilimiao.comm.delegate.player.BasePlayerDelegate
 import com.a10miaomiao.bilimiao.comm.delegate.player.PlayerDelegateImpl
+import com.a10miaomiao.bilimiao.comm.delegate.player.ScreenOrientationRequest
 import com.a10miaomiao.bilimiao.comm.platform.IosBase64Provider
 import com.a10miaomiao.bilimiao.comm.platform.IosCookieProvider
 import com.a10miaomiao.bilimiao.comm.platform.IosDeviceInfoProvider
@@ -68,6 +75,8 @@ private object BilimiaoIosBootstrap {
     lateinit var appStore: AppStore
         private set
 
+    val platformContext = IosComposePlatformContext()
+
     fun ensureInitialized() {
         if (initialized) return
         initialized = true
@@ -91,7 +100,14 @@ private object BilimiaoIosBootstrap {
             }
             bindSingleton<FileStorage> { FileStorageIos() }
             bindSingleton<DownloadManager> { DownloadManagerIos() }
-            bindSingleton<BasePlayerDelegate> { PlayerDelegateImpl(instance(), instance()) }
+            bindSingleton<BasePlayerDelegate> {
+                PlayerDelegateImpl(
+                    playerStore = instance(),
+                    playListStore = instance(),
+                    isLockScreenOrientationPortraitProvider = { instance<AppStore>().state.isLockScreenOrientationPortrait },
+                    setRequestedOrientation = { platformContext.setRequestedOrientation(it) },
+                )
+            }
             bindSingleton { AppStore(di) }
             bindSingleton { PlayListStore(di) }
             bindSingleton { PlayerStore(di) }
@@ -135,6 +151,28 @@ private object BilimiaoIosBootstrap {
 }
 
 /**
+ * 提供给 iOS Swift 侧 `UIApplicationDelegate.application(_:supportedInterfaceOrientationsFor:)` 调用，
+ * 返回当前允许的屏幕方向掩码。
+ */
+@Suppress("FunctionName")
+fun SupportedInterfaceOrientationsMask(): ULong =
+    IosOrientationManager.supportedInterfaceOrientations
+
+@Suppress("FunctionName")
+fun IsStatusBarHidden(): Boolean = !IosSystemBarsManager.statusBarVisible
+
+@Suppress("FunctionName")
+fun IsNavigationBarHidden(): Boolean = !IosSystemBarsManager.navigationBarVisible
+
+@Suppress("FunctionName")
+fun IsLightStatusBar(): Boolean = IosSystemBarsManager.lightStatusBar
+
+@Suppress("FunctionName")
+fun SetOnSystemBarsChangedListener(listener: (() -> Unit)?) {
+    IosSystemBarsManager.onSystemBarsChanged = listener
+}
+
+/**
  * iOS SwiftUI 壳工程（ios-app/Sources/Bilimiao/ComposeRootView.swift）调用的统一入口。
  *
  * 完整挂载 Bilimiao Compose Multiplatform 应用（MainComposeHost + Kodein DI + Store + 播放器容器）。
@@ -148,7 +186,7 @@ fun MainViewController(): UIViewController {
             parallelRendering = false
         },
     ) {
-        val platformContext = remember { IosComposePlatformContext() }
+        val platformContext = BilimiaoIosBootstrap.platformContext
         val composeNavigator = remember {
             MainComposeNavigator(
                 launchUrl = { url -> platformContext.openUrl(url) },
@@ -183,27 +221,45 @@ fun MainViewController(): UIViewController {
         }
 
         val appState by BilimiaoIosBootstrap.appStore.stateFlow.collectAsState()
+        val isFullscreen by playerDelegate.fullscreenController.isFullscreen.collectAsState()
+        val systemBarsController = remember { SystemBarsControllerIos() }
 
-        MainComposeHost(
-            navigator = composeNavigator,
-            hostDi = hostDi,
-            startViewState = startViewState,
-            appState = appState,
-            pageConfigState = pageConfigState,
-            emitter = emitter,
-            messageDialogState = messageDialogState,
-            bottomSheetState = bottomSheetState,
-            platformContext = platformContext,
-            playerDelegate = playerDelegate,
-            playerContent = {
-                BiliVideoScaffold(
-                    delegate = playerDelegate,
-                    modifier = Modifier.fillMaxSize(),
-                    onBack = { playerDelegate.closePlayer() },
-                    onToggleFullscreen = { playerDelegate.fullscreenController.toggleFullscreen() },
+        LaunchedEffect(appState.isLockScreenOrientationPortrait, isFullscreen) {
+            if (!isFullscreen) {
+                platformContext.setRequestedOrientation(
+                    if (appState.isLockScreenOrientationPortrait) {
+                        ScreenOrientationRequest.PORTRAIT
+                    } else {
+                        ScreenOrientationRequest.UNSPECIFIED
+                    },
                 )
-            },
-            onExitApp = {},
-        )
+            }
+        }
+
+        CompositionLocalProvider(
+            LocalSystemBarsController provides systemBarsController,
+        ) {
+            MainComposeHost(
+                navigator = composeNavigator,
+                hostDi = hostDi,
+                startViewState = startViewState,
+                appState = appState,
+                pageConfigState = pageConfigState,
+                emitter = emitter,
+                messageDialogState = messageDialogState,
+                bottomSheetState = bottomSheetState,
+                platformContext = platformContext,
+                playerDelegate = playerDelegate,
+                playerContent = {
+                    BiliVideoScaffold(
+                        delegate = playerDelegate,
+                        modifier = Modifier.fillMaxSize(),
+                        onBack = { playerDelegate.closePlayer() },
+                        onToggleFullscreen = { playerDelegate.fullscreenController.toggleFullscreen() },
+                    )
+                },
+                onExitApp = {},
+            )
+        }
     }
 }
