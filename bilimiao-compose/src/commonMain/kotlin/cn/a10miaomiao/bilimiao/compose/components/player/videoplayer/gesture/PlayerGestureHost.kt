@@ -491,7 +491,7 @@ fun PlayerGestureHost(
                                 Orientation.Vertical,
                                 indicatorState,
                                 enabled = !seekerState.isSeeking && !adjustingForwardOrBackward,
-                                step = 0.05f,
+                                step = 0.01f,
                                 setup = {
                                     indicatorState.state = GestureIndicatorState.State.VOLUME
                                 },
