@@ -81,4 +81,5 @@ class SystemBarsControllerIos : SystemBarsController {
 
 actual val WindowInsets.Companion.stableStatusBars: WindowInsets
     @Composable @NonRestartableComposable
-    get() = WindowInsets.statusBars
+//    get() = WindowInsets.statusBars
+    get() = WindowInsets(0, 0, 0, 0)
