@@ -5,6 +5,7 @@ package cn.a10miaomiao.bilimiao.compose.components.player.videoplayer.gesture
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -34,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -44,14 +48,17 @@ import cn.a10miaomiao.bilimiao.compose.components.player.videoplayer.ControllerV
 import cn.a10miaomiao.bilimiao.compose.components.player.videoplayer.GestureFamily
 import cn.a10miaomiao.bilimiao.compose.components.player.videoplayer.PlayerControllerState
 import cn.a10miaomiao.bilimiao.compose.components.player.videoplayer.progress.PlayerProgressSliderState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import cn.a10miaomiao.bilimiao.compose.components.player.videoplayer.gesture.SwipeSeekerState.Companion.swipeToSeek
 
 val VIDEO_GESTURE_MOUSE_MOVE_SHOW_CONTROLLER_DURATION = 3.seconds
 val VIDEO_GESTURE_TOUCH_SHOW_CONTROLLER_DURATION = 3.seconds
+private const val DOUBLE_TAP_TIMEOUT_MS = 300L
 
 /**
  * 手势区域距屏幕边缘的最小边距.
@@ -233,8 +240,9 @@ fun PlayerGestureHost(
             modifier.testTag("VideoGestureHost")
         }
 
+        var autoHideResetKey by remember { mutableIntStateOf(0) }
         if (family.autoHideController) {
-            LaunchedEffect(controllerState.visibility, controllerState.alwaysOn) {
+            LaunchedEffect(controllerState.visibility, controllerState.alwaysOn, autoHideResetKey) {
                 if (controllerState.alwaysOn) return@LaunchedEffect
                 if (controllerState.visibility.bottomBar) {
                     delay(VIDEO_GESTURE_TOUCH_SHOW_CONTROLLER_DURATION)
@@ -258,9 +266,64 @@ fun PlayerGestureHost(
             }
         }
 
+        val onToggleFullscreenState by rememberUpdatedState(onToggleFullscreen)
+        val tapScope = rememberCoroutineScope()
+
         @Composable
-        fun Modifier.combineClickableWithFamilyGesture() = this then
-                combinedClickable(
+        fun Modifier.combineClickableWithFamilyGesture() =
+            if (family.clickToToggleController && !family.clickToPauseResume) {
+                // 触摸模式：
+                // - 隐藏时：首击立即显示控制器（状态栏同步显示）；双击执行播放/暂停并保持显示，不闪烁
+                // - 显示时：首击延迟 200ms 确认非双击后再隐藏控制器；双击取消隐藏并执行播放/暂停
+                this.pointerInput(family, controllerState) {
+                    var lastTapMark: TimeSource.Monotonic.ValueTimeMark? = null
+                    var lastTapOffset = Offset.Zero
+                    var pendingHideJob: Job? = null
+                    val maxDoubleTapSlopPx = 100.dp.toPx()
+
+                    detectTapGestures(
+                        onTap = { offset ->
+                            // 点击画面时显式把焦点交回手势层, 快捷键随后生效
+                            runCatching { gestureFocusRequester.requestFocus() }
+                            val previousMark = lastTapMark
+                            val isDoubleTap = previousMark != null &&
+                                previousMark.elapsedNow().inWholeMilliseconds <= DOUBLE_TAP_TIMEOUT_MS &&
+                                (offset - lastTapOffset).getDistance() <= maxDoubleTapSlopPx
+                            if (isDoubleTap && (family.doubleClickToPauseResume || family.doubleClickToFullscreen)) {
+                                pendingHideJob?.cancel()
+                                pendingHideJob = null
+                                lastTapMark = null
+                                controllerState.toggleFullVisible(true)
+                                autoHideResetKey++
+                                if (family.doubleClickToFullscreen) {
+                                    onToggleFullscreenState()
+                                }
+                                if (family.doubleClickToPauseResume) {
+                                    onTogglePauseResumeState()
+                                }
+                            } else {
+                                lastTapMark = TimeSource.Monotonic.markNow()
+                                lastTapOffset = offset
+                                val isControllerVisible =
+                                    controllerState.visibility.topBar || controllerState.visibility.bottomBar
+                                if (!isControllerVisible) {
+                                    pendingHideJob?.cancel()
+                                    pendingHideJob = null
+                                    controllerState.toggleFullVisible(true)
+                                } else {
+                                    pendingHideJob?.cancel()
+                                    pendingHideJob = tapScope.launch {
+                                        delay(DOUBLE_TAP_TIMEOUT_MS)
+                                        pendingHideJob = null
+                                        controllerState.toggleFullVisible(false)
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+            } else {
+                this then combinedClickable(
                     remember { MutableInteractionSource() },
                     indication = null,
                     onClick = remember(family) {
@@ -287,6 +350,7 @@ fun PlayerGestureHost(
                         }
                     },
                 )
+            }
 
         // 替代原 animeko 的 rememberUiMonoTasker (鼠标移动延迟隐藏)
         val mouseMoveScope = rememberCoroutineScope()

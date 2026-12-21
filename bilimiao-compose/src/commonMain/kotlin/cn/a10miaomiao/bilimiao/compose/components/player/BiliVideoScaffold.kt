@@ -461,19 +461,23 @@ fun BiliVideoScaffold(
     // 操作同一平台实现；前景色由 ComposeScaffold 依据播放器模式/深色主题控制，此处不触碰。
     val systemBarsController = LocalSystemBarsController.current
     val controllerVisibility = controllerState.visibility
-    DisposableEffect(isFullscreen, isLocked, controllerVisibility) {
-        val controllerActive = !isLocked &&
-            (controllerVisibility.topBar || controllerVisibility.bottomBar)
+    val controllerActive = !isLocked &&
+        (controllerVisibility.topBar || controllerVisibility.bottomBar)
+    // 仅在退出全屏或组件卸载时恢复系统栏（状态栏 + 导航栏），避免控制器显隐切换时先 show(systemBars) 导致导航栏闪现
+    DisposableEffect(isFullscreen, systemBarsController) {
+        if (!isFullscreen) {
+            systemBarsController.restoreSystemBars()
+        }
+        onDispose {
+            systemBarsController.restoreSystemBars()
+        }
+    }
+    LaunchedEffect(isFullscreen, controllerActive, systemBarsController) {
         if (isFullscreen) {
             systemBarsController.setSystemBarsVisible(
                 statusBarVisible = controllerActive,
                 navigationBarVisible = false,
             )
-        } else {
-            systemBarsController.restoreSystemBars()
-        }
-        onDispose {
-            systemBarsController.restoreSystemBars()
         }
     }
 
