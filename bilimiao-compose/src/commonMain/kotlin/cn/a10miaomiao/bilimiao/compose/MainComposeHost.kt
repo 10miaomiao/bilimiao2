@@ -75,6 +75,7 @@ import cn.a10miaomiao.bilimiao.compose.components.dialogs.MessageDialogState
 import cn.a10miaomiao.bilimiao.compose.components.image.MyImagePreviewer
 import cn.a10miaomiao.bilimiao.compose.components.image.provider.ImagePreviewerProvider
 import cn.a10miaomiao.bilimiao.compose.components.layout.ComposeScaffold
+import cn.a10miaomiao.bilimiao.compose.components.layout.rememberContentOrientation
 import cn.a10miaomiao.bilimiao.compose.components.start.SearchOverlay
 import cn.a10miaomiao.bilimiao.compose.components.toast.MiaoToastHost
 import cn.a10miaomiao.bilimiao.compose.components.toast.rememberMiaoToastState
@@ -285,9 +286,15 @@ fun MainComposeHost(
     SideEffect {
         appBarState.backLongPressActions = backLongPressActions
     }
-    val orientation = if (isCompactWindow()) ORIENTATION_PORTRAIT else ORIENTATION_LANDSCAPE
+    val windowOrientation = if (isCompactWindow()) ORIENTATION_PORTRAIT else ORIENTATION_LANDSCAPE
     val fullScreenPlayer by playerState.fullScreenPlayer.collectAsState()
     val pictureInPicture by playerState.pictureInPicture.collectAsState()
+    // 全屏切方向期间冻结内容区方向，避免 AppBar 在背景页切换横竖屏布局
+    val orientation = rememberContentOrientation(
+        fullScreenPlayer = fullScreenPlayer,
+        pictureInPicture = pictureInPicture,
+        currentOrientation = windowOrientation,
+    )
     // 画中画窗口内不响应抽屉手势：窗口已被播放器铺满，抽屉只会被画在播放器下层而不可见
     val allowDrawerOpenGesture = bottomSheetPage == null && !fullScreenPlayer && !pictureInPicture
     LaunchedEffect(initialDeepLink, bottomBar) {

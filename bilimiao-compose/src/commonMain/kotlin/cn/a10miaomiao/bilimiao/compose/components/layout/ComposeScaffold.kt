@@ -87,6 +87,7 @@ import cn.a10miaomiao.bilimiao.compose.components.appbar.AppBarState
 import cn.a10miaomiao.bilimiao.compose.platform.LocalSystemBarsController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -102,8 +103,86 @@ private enum class ComposeDrawerValue {
     Open,
 }
 
-/** 跨帧记录用的可变持有对象：只在测量阶段读写，不参与重组通知 */
+/** 跨帧记录用的可变持有对象：只在测量/组合阶段读写，不参与重组通知 */
 private class MeasuredFlag(var value: Boolean = false)
+
+/** 内容区在非全屏状态下的布局快照，供全屏切方向期间复用以避免内容区重新布局 */
+private class FrozenContentLayout(
+    val orientation: Int,
+    val layoutResult: ComposeScaffoldLayoutResult,
+    val contentVisibleSize: DpSize,
+)
+
+private class FrozenHolder<T>(var value: T)
+
+/** 退出全屏后等待窗口方向恢复的宽限时长（毫秒） */
+private const val FullscreenExitFreezeGraceMillis = 500L
+
+/**
+ * 判断当前是否应冻结内容区布局。
+ *
+ * - 进入全屏（且非画中画）时立即冻结，避免全屏切换屏幕方向导致内容区重新测量/布局；
+ * - 退出全屏后，若窗口方向与冻结前不一致（如系统正在从横屏转回竖屏），
+ *   继续保持冻结最多 [FullscreenExitFreezeGraceMillis]，避免退出瞬间内容区先按横屏重排再按竖屏重排；
+ * - 一旦窗口方向恢复一致或宽限时长结束（或进入画中画），立即解除冻结。
+ */
+@Composable
+internal fun rememberContentLayoutFrozen(
+    fullScreenPlayer: Boolean,
+    pictureInPicture: Boolean,
+    currentOrientation: Int,
+    frozenOrientation: Int,
+): Boolean {
+    val lastFullscreen = remember { FrozenHolder(fullScreenPlayer) }
+    var waitingForRestore by remember { mutableStateOf(false) }
+
+    val justExitedFullscreen = lastFullscreen.value &&
+        !fullScreenPlayer &&
+        !pictureInPicture &&
+        currentOrientation != frozenOrientation
+    val isFrozen = !pictureInPicture && (
+        fullScreenPlayer ||
+            ((waitingForRestore || justExitedFullscreen) && currentOrientation != frozenOrientation)
+        )
+
+    SideEffect {
+        lastFullscreen.value = fullScreenPlayer
+    }
+
+    LaunchedEffect(fullScreenPlayer, pictureInPicture, currentOrientation, frozenOrientation) {
+        if (fullScreenPlayer || pictureInPicture || currentOrientation == frozenOrientation) {
+            waitingForRestore = false
+        } else if (justExitedFullscreen) {
+            waitingForRestore = true
+            delay(FullscreenExitFreezeGraceMillis)
+            waitingForRestore = false
+        }
+    }
+
+    return isFrozen
+}
+
+/**
+ * 返回供内容区与 AppBar 使用的窗口方向：全屏切换屏幕方向期间冻结为进入全屏前的值。
+ */
+@Composable
+internal fun rememberContentOrientation(
+    fullScreenPlayer: Boolean,
+    pictureInPicture: Boolean,
+    currentOrientation: Int,
+): Int {
+    val frozenOrientation = remember { FrozenHolder(currentOrientation) }
+    val isFrozen = rememberContentLayoutFrozen(
+        fullScreenPlayer = fullScreenPlayer,
+        pictureInPicture = pictureInPicture,
+        currentOrientation = currentOrientation,
+        frozenOrientation = frozenOrientation.value,
+    )
+    if (!isFrozen) {
+        frozenOrientation.value = currentOrientation
+    }
+    return if (isFrozen) frozenOrientation.value else currentOrientation
+}
 
 @Composable
 fun ComposeScaffold(
@@ -122,6 +201,18 @@ fun ComposeScaffold(
     // 本组件据此让出整个窗口（隐藏 appbar/内容区），交由播放器独占小窗
     val pictureInPicture by playerState.pictureInPicture.collectAsState()
     val orientation = if (isCompactWindow()) ORIENTATION_PORTRAIT else ORIENTATION_LANDSCAPE
+    val frozenContentHolder = remember { FrozenHolder<FrozenContentLayout?>(null) }
+    val isContentLayoutFrozen = rememberContentLayoutFrozen(
+        fullScreenPlayer = fullScreenPlayer,
+        pictureInPicture = pictureInPicture,
+        currentOrientation = orientation,
+        frozenOrientation = frozenContentHolder.value?.orientation ?: orientation,
+    )
+    val contentOrientation = if (isContentLayoutFrozen) {
+        frozenContentHolder.value?.orientation ?: orientation
+    } else {
+        orientation
+    }
     val portraitPlayerLayoutState = playerState.portraitPlayerLayoutState
     val floatingPlayerLayoutState = playerState.floatingPlayerLayoutState
     val playerVideoRatio = playerState.playerVideoRatio
@@ -170,7 +261,7 @@ fun ComposeScaffold(
             appBarState?.detachAnimationScope(appBarAnimationScope)
         }
     }
-    val appBarNestedScrollConnection = remember(appBarState, density, orientation) {
+    val appBarNestedScrollConnection = remember(appBarState, density, contentOrientation) {
         if (appBarState == null) {
             null
         } else {
@@ -250,7 +341,7 @@ fun ComposeScaffold(
         )
     }
     val drawerController = rememberComposeDrawerController(initialState = drawerState)
-    var drawerMeasuredWidthPx by remember(orientation) { mutableIntStateOf(0) }
+    var drawerMeasuredWidthPx by remember(contentOrientation) { mutableIntStateOf(0) }
 
     LaunchedEffect(drawerMeasuredWidthPx) {
         drawerController.updateDrawerWidth(drawerMeasuredWidthPx.toFloat())
@@ -294,7 +385,7 @@ fun ComposeScaffold(
                 }
             }
     ) {
-        val layoutResult = with(density) {
+        val liveLayoutResult = with(density) {
             calculateComposeScaffoldLayout(
                 viewportWidth = maxWidth,
                 viewportHeight = maxHeight,
@@ -307,12 +398,32 @@ fun ComposeScaffold(
         val viewportHeight = maxHeight
         val maxHeightPx = with(density) { maxHeight.toPx() }
         // 内容区可视尺寸：页面上「不超过一屏」的内容（如详情页封面）据此限制高度
-        val contentVisibleSize = DpSize(
-            width = (maxWidth - layoutResult.contentInsets.left - layoutResult.contentInsets.right)
+        val liveContentVisibleSize = DpSize(
+            width = (maxWidth - liveLayoutResult.contentInsets.left - liveLayoutResult.contentInsets.right)
                 .coerceAtLeast(0.dp),
-            height = (maxHeight - layoutResult.contentInsets.top - layoutResult.contentInsets.bottom)
+            height = (maxHeight - liveLayoutResult.contentInsets.top - liveLayoutResult.contentInsets.bottom)
                 .coerceAtLeast(0.dp),
         )
+        // 全屏切方向期间复用进入全屏前的内容区布局快照，避免背景页面与 AppBar 重新布局；
+        // 播放器层仍使用实时的 viewportWidth/viewportHeight/rawWindowInsets。
+        val frozenSnapshot = frozenContentHolder.value
+        val layoutResult = if (isContentLayoutFrozen && frozenSnapshot != null) {
+            frozenSnapshot.layoutResult
+        } else {
+            liveLayoutResult
+        }
+        val contentVisibleSize = if (isContentLayoutFrozen && frozenSnapshot != null) {
+            frozenSnapshot.contentVisibleSize
+        } else {
+            liveContentVisibleSize
+        }
+        if (!isContentLayoutFrozen) {
+            frozenContentHolder.value = FrozenContentLayout(
+                orientation = orientation,
+                layoutResult = liveLayoutResult,
+                contentVisibleSize = liveContentVisibleSize,
+            )
+        }
         val leftEdgeWidthPx = with(density) { 40.dp.toPx() }
         val appBarGestureRect = layoutResult.appBarHorizontalBounds ?: layoutResult.appBarVerticalBounds
         val drawerWidth = if (maxWidth > DrawerMaxWidth.dp) DrawerMaxWidth.dp else maxWidth
