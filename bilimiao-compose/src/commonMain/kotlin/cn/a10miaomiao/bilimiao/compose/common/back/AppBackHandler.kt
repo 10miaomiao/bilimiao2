@@ -48,8 +48,12 @@ class AppBackHandler(
             }
             return true
         }
-        // 全屏播放：退出全屏（播放器保持小窗播放，不关闭播放器）
+        // 全屏播放：锁定时拦截返回操作并提示，未锁定时退出全屏（播放器保持小窗播放，不关闭播放器）
         if (playerDelegate.fullscreenController.isFullscreen.value) {
+            if (startViewState.playerState.gestureLocked) {
+                GlobalToaster.show("屏幕已锁定")
+                return true
+            }
             playerDelegate.fullscreenController.smallScreen()
             return true
         }

@@ -104,6 +104,10 @@ class PlayerState(
     private val _anchorEnabled = mutableStateOf(false)
     val anchorEnabled: Boolean get() = _anchorEnabled.value
 
+    private val _gestureLocked = mutableStateOf(false)
+    /** 播放器手势锁屏状态（全屏锁定时拦截返回退出全屏） */
+    val gestureLocked: Boolean get() = _gestureLocked.value
+
     /** 正在组合的落点容器数量（普通字段）：决定何时可以清理落点 */
     private var anchorHostCount = 0
 
@@ -167,6 +171,16 @@ class PlayerState(
 
     fun setShowPlayer(value: Boolean) {
         _showPlayer.value = value
+    }
+
+    /**
+     * 更新播放器手势锁屏状态
+     */
+    fun setGestureLocked(locked: Boolean) {
+        if (_gestureLocked.value == locked) {
+            return
+        }
+        _gestureLocked.value = locked
     }
 
     fun setOrientation(value: Int) {

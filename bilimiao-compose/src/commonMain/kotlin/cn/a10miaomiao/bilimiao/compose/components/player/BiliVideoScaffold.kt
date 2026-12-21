@@ -450,7 +450,13 @@ fun BiliVideoScaffold(
     val fullModeMenuAlwaysOnRequester = rememberAlwaysOnRequester(controllerState, "fullscreenModeMenu")
     // 「更多」菜单（含二级菜单）展开期间同样需要保持常显
     val moreMenuAlwaysOnRequester = rememberAlwaysOnRequester(controllerState, "moreMenu")
-    var isLocked by remember { mutableStateOf(false) }
+    val isLocked = playerState.gestureLocked
+    // 播放器销毁时重置锁屏状态，避免下次打开仍处于锁定状态
+    DisposableEffect(playerState) {
+        onDispose {
+            playerState.setGestureLocked(false)
+        }
+    }
     val indicatorState = rememberGestureIndicatorState()
 
     // 全屏播放时控制系统栏（状态栏/导航条）的显示与隐藏：
@@ -587,7 +593,12 @@ fun BiliVideoScaffold(
             audioController = audioController,
             gestureIndicatorState = indicatorState,
             onToggleFullscreen = onToggleFullscreen,
-            onExitFullscreen = onExitFullscreen,
+            onExitFullscreen = {
+                // 读取实时锁屏状态，避免组合期快照导致 Esc 绕过锁定退出全屏
+                if (!playerState.gestureLocked) {
+                    onExitFullscreen()
+                }
+            },
             isFullscreen = { isFullscreen },
         )
 
@@ -959,7 +970,7 @@ fun BiliVideoScaffold(
                 if (!inPictureInPicture) {
                     cn.a10miaomiao.bilimiao.compose.components.player.videoplayer.gesture.GestureLock(
                         isLocked = isLocked,
-                        onClick = { isLocked = !isLocked },
+                        onClick = { playerState.setGestureLocked(!isLocked) },
                     )
                 }
             },
