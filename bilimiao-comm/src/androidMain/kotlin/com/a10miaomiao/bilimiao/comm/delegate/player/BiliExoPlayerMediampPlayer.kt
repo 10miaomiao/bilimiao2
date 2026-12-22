@@ -68,6 +68,9 @@ class BiliExoPlayerMediampPlayer private constructor(
     }
 
     init {
+        // 拔出有线耳机 / 断开蓝牙设备（ACTION_AUDIO_BECOMING_NOISY）时自动暂停播放；
+        // 随 ExoPlayer 生命周期生效，后台播放或 Activity 重建时同样有效
+        exoPlayer.setHandleAudioBecomingNoisy(true)
         // 交给 PlaybackService 的 MediaSession，由 media3 在播放时生成通知栏播放器控制器
         MediaSessionBridge.registerPlayer(exoPlayer)
     }
