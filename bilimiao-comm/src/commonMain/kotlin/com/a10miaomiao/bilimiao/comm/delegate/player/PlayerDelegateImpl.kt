@@ -789,6 +789,7 @@ class PlayerDelegateImpl(
         segmentDurations = emptyList()
         currentSegmentIndex = 0
         segmentOffsetMs = 0L
+        session.setAutoStopDuration(0)
         playerStore.clearPlayerInfo()
         fullscreenController.smallScreen()
         onShowPlayerChanged?.invoke(false)

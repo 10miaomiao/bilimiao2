@@ -10,6 +10,7 @@ import com.a10miaomiao.bilimiao.comm.delegate.player.entity.PlaybackState
 import com.a10miaomiao.bilimiao.comm.delegate.player.entity.PlaybackStatus
 import com.a10miaomiao.bilimiao.comm.delegate.player.entity.PlayerSourceState
 import com.a10miaomiao.bilimiao.comm.proxy.ProxyServerInfo
+import com.a10miaomiao.bilimiao.comm.toast.GlobalToaster
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -86,6 +87,47 @@ class PlayerSession {
     /** 画中画（应用外小窗）状态：由平台层 Activity 回调驱动 */
     val pictureInPictureFlow = MutableStateFlow(false)
     val pictureInPicture: StateFlow<Boolean> = pictureInPictureFlow.asStateFlow()
+
+    /** 定时关闭总时长（秒，0 表示关闭） */
+    val autoStopDurationFlow = MutableStateFlow(0)
+
+    /** 定时关闭剩余时长（秒，0 表示未开启或已结束） */
+    val autoStopRemainingFlow = MutableStateFlow(0)
+
+    /** 定时关闭倒计时任务 */
+    private var autoStopJob: Job? = null
+
+    /**
+     * 设置定时关闭播放时长（秒）
+     *
+     * 任务归会话所有，因此 Activity 重建不会中断倒计时；传入 `<= 0` 时取消定时关闭。
+     */
+    fun setAutoStopDuration(durationSeconds: Int) {
+        autoStopJob?.cancel()
+        autoStopJob = null
+        val normalized = durationSeconds.coerceAtLeast(0)
+        autoStopDurationFlow.value = normalized
+        if (normalized == 0) {
+            autoStopRemainingFlow.value = 0
+            return
+        }
+        autoStopRemainingFlow.value = normalized
+        autoStopJob = coroutineScope.launch {
+            var remaining = normalized
+            while (isActive && remaining > 0) {
+                delay(1000L)
+                remaining--
+                autoStopRemainingFlow.value = remaining
+            }
+            if (isActive && remaining <= 0) {
+                autoStopJob = null
+                autoStopDurationFlow.value = 0
+                autoStopRemainingFlow.value = 0
+                mediampPlayer?.pause()
+                GlobalToaster.show("定时关闭时间已到，已暂停播放")
+            }
+        }
+    }
 
     /**
      * 播放会话协程作用域：与进程同寿命。

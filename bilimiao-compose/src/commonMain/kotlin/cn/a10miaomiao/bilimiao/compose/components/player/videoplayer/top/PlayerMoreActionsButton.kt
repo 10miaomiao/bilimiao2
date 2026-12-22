@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -65,6 +66,8 @@ fun PlayerMoreActionsButton(
     onVideoSetting: () -> Unit,
     onDanmakuSetting: () -> Unit,
     modifier: Modifier = Modifier,
+    onAutoStopTimer: (() -> Unit)? = null,
+    autoStopTimerValue: String? = null,
     subMenus: List<PlayerMenuSubMenu> = emptyList(),
     onExpandedChanged: (Boolean) -> Unit = {},
 ) {
@@ -120,6 +123,28 @@ fun PlayerMoreActionsButton(
                             }
                         },
                         onClick = { openedSubMenuIndex = index },
+                    )
+                }
+                if (onAutoStopTimer != null) {
+                    DropdownMenuItem(
+                        text = { Text("定时关闭") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Timer, null)
+                        },
+                        trailingIcon = autoStopTimerValue?.let { value ->
+                            {
+                                Text(
+                                    value,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = LocalContentColor.current.copy(alpha = 0.7f),
+                                )
+                            }
+                        },
+                        onClick = {
+                            dismiss()
+                            onAutoStopTimer()
+                        },
                     )
                 }
                 DropdownMenuItem(

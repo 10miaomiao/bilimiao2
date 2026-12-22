@@ -2,6 +2,7 @@ package com.a10miaomiao.bilimiao.comm.store
 
 import androidx.lifecycle.ViewModel
 import com.a10miaomiao.bilimiao.comm.delegate.player.BasePlayerSource
+import com.a10miaomiao.bilimiao.comm.delegate.player.PlayerSession
 import com.a10miaomiao.bilimiao.comm.entity.ResultInfo
 import com.a10miaomiao.bilimiao.comm.entity.player.PlayListFrom
 import com.a10miaomiao.bilimiao.comm.entity.player.PlayListInfo
@@ -44,9 +45,13 @@ class PlayerStore(override val di: DI) :
         var cover: String = "",
     )
 
-    val autoStopDurationFlow = MutableStateFlow(0)
+    val autoStopDurationFlow = PlayerSession.shared.autoStopDurationFlow
 
     val autoStopDuration get() = autoStopDurationFlow.value
+
+    val autoStopRemainingFlow = PlayerSession.shared.autoStopRemainingFlow
+
+    val autoStopRemaining get() = autoStopRemainingFlow.value
 
     override val stateFlow = MutableStateFlow(State())
     override fun copyState() = state.copy()
@@ -195,7 +200,7 @@ class PlayerStore(override val di: DI) :
     }
 
     fun setAutoStopDuration(duration: Int) {
-        autoStopDurationFlow.value = duration
+        PlayerSession.shared.setAutoStopDuration(duration)
     }
 }
 
