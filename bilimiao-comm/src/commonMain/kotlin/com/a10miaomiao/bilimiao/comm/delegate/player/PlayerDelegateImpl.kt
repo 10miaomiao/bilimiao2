@@ -713,10 +713,42 @@ class PlayerDelegateImpl(
         loadAndPlay(source, reloadSubtitle = false, restoreHistory = false)
     }
 
+    override fun playPrevious() {
+        val source = _sourceState.value.currentSource ?: return
+        source.previous()?.let {
+            openPlayer(it)
+            return
+        }
+        val isLoop = session.playerOrder and SettingConstants.PLAYER_ORDER_LOOP != 0
+        playerStore.previousVideo(session.playerOrderRandom, isLoop)?.let {
+            openPlayer(it.toVideoPlayerSource())
+        }
+    }
+
     override fun playNext() {
         val source = _sourceState.value.currentSource ?: return
-        val next = source.next() ?: return
-        openPlayer(next)
+        source.next()?.let {
+            openPlayer(it)
+            return
+        }
+        val isLoop = session.playerOrder and SettingConstants.PLAYER_ORDER_LOOP != 0
+        playerStore.nextVideo(session.playerOrderRandom, isLoop)?.let {
+            openPlayer(it.toVideoPlayerSource())
+        }
+    }
+
+    override fun hasPrevious(): Boolean {
+        val source = _sourceState.value.currentSource ?: return false
+        if (source.previous() != null) return true
+        val isLoop = session.playerOrder and SettingConstants.PLAYER_ORDER_LOOP != 0
+        return playerStore.hasPreviousVideo(session.playerOrderRandom, isLoop)
+    }
+
+    override fun hasNext(): Boolean {
+        val source = _sourceState.value.currentSource ?: return false
+        if (source.next() != null) return true
+        val isLoop = session.playerOrder and SettingConstants.PLAYER_ORDER_LOOP != 0
+        return playerStore.hasNextVideo(session.playerOrderRandom, isLoop)
     }
 
     override fun retry() {

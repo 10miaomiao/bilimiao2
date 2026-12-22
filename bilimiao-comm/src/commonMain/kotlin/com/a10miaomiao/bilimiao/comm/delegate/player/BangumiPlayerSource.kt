@@ -330,23 +330,28 @@ open class BangumiPlayerSource(
         }
     }
 
-    override fun next(): BasePlayerSource? {
+    override fun next(): BasePlayerSource? = getEpisodeSource(offset = 1)
+
+    override fun previous(): BasePlayerSource? = getEpisodeSource(offset = -1)
+
+    private fun getEpisodeSource(offset: Int): BasePlayerSource? {
         val index = episodes.indexOfFirst { it.cid == id }
-        val nextIndex = index + 1
-        if (nextIndex in episodes.indices) {
-            val nextEpisode = episodes[nextIndex]
-            val nextPlayerSource = BangumiPlayerSource(
+        if (index == -1) return null
+        val targetIndex = index + offset
+        if (targetIndex in episodes.indices) {
+            val targetEpisode = episodes[targetIndex]
+            val targetPlayerSource = BangumiPlayerSource(
                 sid = sid,
-                epid = nextEpisode.epid,
-                aid = nextEpisode.aid,
-                id = nextEpisode.cid,
-                title = nextEpisode.index_title.ifBlank { nextEpisode.index },
-                coverUrl = nextEpisode.cover,
+                epid = targetEpisode.epid,
+                aid = targetEpisode.aid,
+                id = targetEpisode.cid,
+                title = targetEpisode.index_title.ifBlank { targetEpisode.index },
+                coverUrl = targetEpisode.cover,
                 ownerId = ownerId,
                 ownerName = ownerName,
             )
-            nextPlayerSource.episodes = episodes
-            return nextPlayerSource
+            targetPlayerSource.episodes = episodes
+            return targetPlayerSource
         }
         return null
     }

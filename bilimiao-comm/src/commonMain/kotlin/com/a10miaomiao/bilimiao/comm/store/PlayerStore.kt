@@ -135,20 +135,63 @@ class PlayerStore(override val di: DI) :
                 while (randomPosition == currentPosition) {
                     randomPosition = (0 until listSize).random()
                 }
-                val nextVideo = playList.items[randomPosition]
-                return nextVideo
+                return playList.items[randomPosition]
             }
-            if (currentPosition != -1
-                && currentPosition < listSize - 1
-            ) {
-                val nextVideo = playList.items[currentPosition + 1]
-                return nextVideo
+            if (currentPosition != -1 && currentPosition < listSize - 1) {
+                return playList.items[currentPosition + 1]
             } else if (isLoop) {
-                val nextVideo = playList.items[0]
-                return nextVideo
+                return playList.items[0]
             }
         }
         return null
+    }
+
+    fun previousVideo(
+        isRandom: Boolean,
+        isLoop: Boolean,
+    ): PlayListItemInfo? {
+        val playList = playListStore.state
+        if (!playList.isEmpty()) {
+            val currentPosition = getPlayListCurrentPosition()
+            val listSize = playList.items.size
+            if (isRandom && listSize > 1) {
+                var randomPosition = (0 until listSize).random()
+                while (randomPosition == currentPosition) {
+                    randomPosition = (0 until listSize).random()
+                }
+                return playList.items[randomPosition]
+            }
+            if (currentPosition > 0) {
+                return playList.items[currentPosition - 1]
+            } else if (isLoop) {
+                return playList.items[listSize - 1]
+            }
+        }
+        return null
+    }
+
+    fun hasNextVideo(
+        isRandom: Boolean,
+        isLoop: Boolean,
+    ): Boolean {
+        val playList = playListStore.state
+        if (playList.isEmpty()) return false
+        val listSize = playList.items.size
+        if (isRandom && listSize > 1) return true
+        val currentPosition = getPlayListCurrentPosition()
+        return (currentPosition != -1 && currentPosition < listSize - 1) || isLoop
+    }
+
+    fun hasPreviousVideo(
+        isRandom: Boolean,
+        isLoop: Boolean,
+    ): Boolean {
+        val playList = playListStore.state
+        if (playList.isEmpty()) return false
+        val listSize = playList.items.size
+        if (isRandom && listSize > 1) return true
+        val currentPosition = getPlayListCurrentPosition()
+        return currentPosition > 0 || isLoop
     }
 
     fun setAutoStopDuration(duration: Int) {

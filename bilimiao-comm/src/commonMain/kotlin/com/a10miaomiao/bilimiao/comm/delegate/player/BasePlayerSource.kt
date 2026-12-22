@@ -29,6 +29,8 @@ abstract class BasePlayerSource() : DanmakuProvider {
 
     open fun next(): BasePlayerSource? = null
 
+    open fun previous(): BasePlayerSource? = null
+
     var defaultPlayerSource = PlayerSourceInfo()
     var proxyServer: ProxyServerInfo? = null
     var uposHost: String = ""

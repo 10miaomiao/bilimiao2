@@ -138,9 +138,24 @@ interface BasePlayerDelegate : com.a10miaomiao.bilimiao.comm.delegate.BaseDelega
     fun replay()
 
     /**
+     * 播放上一个
+     */
+    fun playPrevious()
+
+    /**
      * 播放下一个
      */
     fun playNext()
+
+    /**
+     * 是否存在上一个可播放项（上一 P / 上一集 / 播放列表上一项）
+     */
+    fun hasPrevious(): Boolean
+
+    /**
+     * 是否存在下一个可播放项（下一 P / 下一集 / 播放列表下一项）
+     */
+    fun hasNext(): Boolean
 
     /**
      * 重试当前播放

@@ -18,10 +18,11 @@ import com.a10miaomiao.bilimiao.comm.delegate.player.MediaSessionBridge
 import com.a10miaomiao.bilimiao.comm.utils.miaoLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.util.concurrent.CopyOnWriteArraySet
 
 class PlaybackService : MediaSessionService(), MediaSession.Callback, MediaSessionBridge.Connector {
 
@@ -46,6 +47,8 @@ class PlaybackService : MediaSessionService(), MediaSession.Callback, MediaSessi
 
     private var showNotification = true
     private var playerDelegate: BasePlayerDelegate? = null
+    private var forwardingPlayer: MyForwardingPlayer? = null
+    private var sourceStateJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -69,13 +72,16 @@ class PlaybackService : MediaSessionService(), MediaSession.Callback, MediaSessi
             } else {
                 if (showNotification) {
                     exoPlayer?.let {
-                        mediaSession?.player = MyForwardingPlayer(it)
+                        val wrapped = MyForwardingPlayer(it)
+                        forwardingPlayer = wrapped
+                        mediaSession?.player = wrapped
                     }
                     // MediaSession 已换回真实播放器，释放关闭期间使用的占位播放器
                     defaultPlayer?.takeIf { it !== exoPlayer }?.release()
                     defaultPlayer = null
                 } else {
                     // 关闭通知栏控制器：MediaSession 换用不承载播放的占位播放器
+                    forwardingPlayer = null
                     val blankPlayer = defaultPlayer ?: defaultExoPlayer().also { defaultPlayer = it }
                     mediaSession?.player = blankPlayer
                 }
@@ -113,7 +119,9 @@ class PlaybackService : MediaSessionService(), MediaSession.Callback, MediaSessi
     override fun attachPlayer(player: ExoPlayer) {
         if (exoPlayer === player) {
             if (showNotification) {
-                mediaSession?.player = MyForwardingPlayer(player)
+                val wrapped = MyForwardingPlayer(player)
+                forwardingPlayer = wrapped
+                mediaSession?.player = wrapped
             }
             return
         }
@@ -121,14 +129,27 @@ class PlaybackService : MediaSessionService(), MediaSession.Callback, MediaSessi
         if (showNotification) {
             // 先让 MediaSession 换用真实播放器，再释放服务自建的占位播放器；
             // 通知栏控制器关闭期间占位播放器仍被 MediaSession 持有，留到重新开启时释放
-            mediaSession?.player = MyForwardingPlayer(player)
+            val wrapped = MyForwardingPlayer(player)
+            forwardingPlayer = wrapped
+            mediaSession?.player = wrapped
             defaultPlayer?.takeIf { it !== player }?.release()
             defaultPlayer = null
         }
     }
 
     fun setPlayerDelegate(delegate: BasePlayerDelegate) {
+        if (playerDelegate === delegate) {
+            forwardingPlayer?.notifyAvailableCommandsChanged()
+            return
+        }
         playerDelegate = delegate
+        sourceStateJob?.cancel()
+        sourceStateJob = serviceScope.launch {
+            delegate.sourceState.collect {
+                forwardingPlayer?.notifyAvailableCommandsChanged()
+            }
+        }
+        forwardingPlayer?.notifyAvailableCommandsChanged()
     }
 
     private fun defaultExoPlayer() = ExoPlayer.Builder(this).build()
@@ -151,6 +172,10 @@ class PlaybackService : MediaSessionService(), MediaSession.Callback, MediaSessi
 
     // Remember to release the player and media session in onDestroy
     override fun onDestroy() {
+        sourceStateJob?.cancel()
+        sourceStateJob = null
+        serviceJob.cancel()
+        forwardingPlayer = null
         MediaSessionBridge.unregisterConnector(this)
         // 先释放 MediaSession（解除对播放器的引用），再释放服务自建的占位播放器；
         // 外部播放器由 PlayerDelegateImpl 持有，服务不负责释放
@@ -165,9 +190,77 @@ class PlaybackService : MediaSessionService(), MediaSession.Callback, MediaSessi
 
     @OptIn(UnstableApi::class)
     inner class MyForwardingPlayer(player: Player) : ForwardingPlayer(player) {
+        private val listeners = CopyOnWriteArraySet<Player.Listener>()
+
+        override fun addListener(listener: Player.Listener) {
+            listeners.add(listener)
+            super.addListener(listener)
+        }
+
+        override fun removeListener(listener: Player.Listener) {
+            listeners.remove(listener)
+            super.removeListener(listener)
+        }
+
+        override fun getAvailableCommands(): Player.Commands {
+            val builder = super.getAvailableCommands().buildUpon()
+            val canPrevious = playerDelegate?.hasPrevious() == true
+            val canNext = playerDelegate?.hasNext() == true
+            if (canPrevious) {
+                builder.add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                builder.add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+            } else {
+                builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS)
+                builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+            }
+            if (canNext) {
+                builder.add(Player.COMMAND_SEEK_TO_NEXT)
+                builder.add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+            } else {
+                builder.remove(Player.COMMAND_SEEK_TO_NEXT)
+                builder.remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+            }
+            return builder.build()
+        }
+
+        override fun isCommandAvailable(command: Int): Boolean {
+            return availableCommands.contains(command)
+        }
+
+        override fun hasPreviousMediaItem(): Boolean {
+            return playerDelegate?.hasPrevious() == true
+        }
+
+        override fun hasNextMediaItem(): Boolean {
+            return playerDelegate?.hasNext() == true
+        }
+
+        override fun seekToPrevious() {
+            playerDelegate?.playPrevious()
+        }
+
+        override fun seekToPreviousMediaItem() {
+            playerDelegate?.playPrevious()
+        }
+
+        override fun seekToNext() {
+            playerDelegate?.playNext()
+        }
+
+        override fun seekToNextMediaItem() {
+            playerDelegate?.playNext()
+        }
+
         override fun stop() {
             super.stop()
             playerDelegate?.closePlayer()
+        }
+
+        fun notifyAvailableCommandsChanged() {
+            val commands = availableCommands
+            listeners.forEach { listener ->
+                listener.onAvailableCommandsChanged(commands)
+            }
         }
     }
 

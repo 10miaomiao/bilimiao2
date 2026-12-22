@@ -261,6 +261,20 @@ class PlayerSession {
     var audioFocusEnabled: Boolean = true
         private set
 
+    /**
+     * 播放顺序设置缓存（见 [SettingPreferences.PlayerOrder]）
+     *
+     * 供通知栏控制器与切歌方法同步读取循环/连播策略。
+     */
+    var playerOrder: Int = SettingConstants.PLAYER_ORDER_DEFAULT
+        private set
+
+    /**
+     * 随机播放开关缓存（见 [SettingPreferences.PlayerOrderRandom]）
+     */
+    var playerOrderRandom: Boolean = false
+        private set
+
     /** 应用是否处于后台（由 [PlayerDelegateImpl.onStart]/[PlayerDelegateImpl.onStop] 维护） */
     var inBackground: Boolean = false
 
@@ -271,7 +285,7 @@ class PlayerSession {
     private var settingsJob: Job? = null
 
     /**
-     * 监听「后台播放 / 占用音频焦点」设置，刷新缓存并同步到播放器
+     * 监听播放设置，刷新缓存并同步到播放器
      *
      * 幂等：重复调用只保留一个监听协程。音频焦点开关变化时立即应用到当前播放器
      * （media3 的 `setAudioAttributes(..., handleAudioFocus)` 支持运行时切换，无需重建播放器）。
@@ -281,6 +295,8 @@ class PlayerSession {
         settingsJob = coroutineScope.launch {
             appDataStore.data.collect { preferences ->
                 backgroundPlayEnabled = preferences[SettingPreferences.PlayerBackground] ?: true
+                playerOrder = preferences[SettingPreferences.PlayerOrder] ?: SettingConstants.PLAYER_ORDER_DEFAULT
+                playerOrderRandom = preferences[SettingPreferences.PlayerOrderRandom] ?: false
                 val audioFocus = preferences[SettingPreferences.PlayerAudioFocus] ?: true
                 if (audioFocus != audioFocusEnabled) {
                     audioFocusEnabled = audioFocus

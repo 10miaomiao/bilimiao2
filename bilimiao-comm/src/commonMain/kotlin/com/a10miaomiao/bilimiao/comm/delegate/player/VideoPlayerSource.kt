@@ -233,22 +233,27 @@ open class VideoPlayerSource(
         }
     }
 
-    override fun next(): BasePlayerSource? {
+    override fun next(): BasePlayerSource? = getPageSource(offset = 1)
+
+    override fun previous(): BasePlayerSource? = getPageSource(offset = -1)
+
+    private fun getPageSource(offset: Int): BasePlayerSource? {
         val index = pages.indexOfFirst { it.cid == id }
-        val nextIndex = index + 1
-        if (nextIndex in pages.indices) {
-            val nextPage = pages[nextIndex]
-            val nextPlayerSource = VideoPlayerSource(
+        if (index == -1) return null
+        val targetIndex = index + offset
+        if (targetIndex in pages.indices) {
+            val targetPage = pages[targetIndex]
+            val targetPlayerSource = VideoPlayerSource(
                 mainTitle = mainTitle,
-                title = nextPage.title,
+                title = targetPage.title,
                 coverUrl = coverUrl,
                 aid = aid,
-                id = nextPage.cid,
+                id = targetPage.cid,
                 ownerId = ownerId,
                 ownerName = ownerName,
             )
-            nextPlayerSource.pages = pages
-            return nextPlayerSource
+            targetPlayerSource.pages = pages
+            return targetPlayerSource
         }
         return null
     }
