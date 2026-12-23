@@ -168,7 +168,7 @@ private fun MyBangumiPageContent(
             state = pagerState,
         ) { index ->
             saveableStateHolder.SaveableStateProvider(index) {
-                val isActive = index == pagerState.currentPage
+                val isActive = index == pagerState.settledPage
                 viewModel.tabs[index].PageContent(isActive)
             }
         }
