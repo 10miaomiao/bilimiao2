@@ -19,6 +19,7 @@ import cn.a10miaomiao.bilimiao.compose.common.localContentInsets
 import cn.a10miaomiao.bilimiao.compose.common.localEmitter
 import cn.a10miaomiao.bilimiao.compose.common.toPaddingValues
 import cn.a10miaomiao.bilimiao.compose.components.list.ListStateBox
+import cn.a10miaomiao.bilimiao.compose.components.list.SwipeToRefresh
 import cn.a10miaomiao.bilimiao.compose.components.video.VideoItemBox
 import cn.a10miaomiao.bilimiao.compose.pages.user.UserArchiveViewModel
 import com.a10miaomiao.bilimiao.comm.utils.NumberUtil
@@ -29,15 +30,12 @@ fun UserArchiveListContent(
 ) {
     val windowInsets = localContentInsets()
 
-    LaunchedEffect(true) {
-        viewModel.initData()
+    LaunchedEffect(Unit) {
+        viewModel.pagination.loadIfIdle()
     }
 
-    val listFlow = viewModel.list
-    val list by listFlow.data.collectAsState()
-    val listLoading by listFlow.loading.collectAsState()
-    val listFinished by listFlow.finished.collectAsState()
-    val listFail by listFlow.fail.collectAsState()
+    val paginationState by viewModel.pagination.state.collectAsState()
+    val list = paginationState.items
 
     val emitter = localEmitter()
     val listState = rememberLazyGridState()
@@ -45,45 +43,47 @@ fun UserArchiveListContent(
         emitter.collectAction<EmitterAction.DoubleClickTab> {
             if (it.tab == PageTabIds.UserArchive) {
                 if (listState.firstVisibleItemIndex == 0) {
-                    viewModel.refreshList()
+                    viewModel.pagination.refresh()
                 } else {
                     listState.animateScrollToItem(0)
                 }
             }
         }
     }
-    LazyVerticalGrid(
-        modifier = Modifier.fillMaxSize(),
-        state = listState,
-        columns = GridCells.Adaptive(300.dp),
-        contentPadding = windowInsets.toPaddingValues(
-            top = 0.dp,
-        )
+    SwipeToRefresh(
+        refreshing = paginationState.isRefreshing,
+        onRefresh = { viewModel.pagination.refresh() },
     ) {
-        items(list) {
-            VideoItemBox(
-                modifier = Modifier.padding(10.dp),
-                title = it.title,
-                pic = it.cover,
-                playNum = it.play,
-                damukuNum = it.danmaku,
-                remark = NumberUtil.converCTime(it.ctime),
-                duration = NumberUtil.converDuration(it.duration),
-                onClick = {
-                    viewModel.toVideoDetail(it)
-                }
+        LazyVerticalGrid(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            columns = GridCells.Adaptive(300.dp),
+            contentPadding = windowInsets.toPaddingValues(
+                top = 0.dp,
             )
-        }
-        item(
-            span = { GridItemSpan(maxLineSpan) }
         ) {
-            ListStateBox(
-                loading = listLoading,
-                finished = listFinished,
-                fail = listFail,
-                listData = list,
+            items(list) {
+                VideoItemBox(
+                    modifier = Modifier.padding(10.dp),
+                    title = it.title,
+                    pic = it.cover,
+                    playNum = it.play,
+                    damukuNum = it.danmaku,
+                    remark = NumberUtil.converCTime(it.ctime),
+                    duration = NumberUtil.converDuration(it.duration),
+                    onClick = {
+                        viewModel.toVideoDetail(it)
+                    }
+                )
+            }
+            item(
+                span = { GridItemSpan(maxLineSpan) }
             ) {
-                viewModel.loadMore()
+                ListStateBox(
+                    state = paginationState,
+                    onLoadMore = { viewModel.pagination.loadNextPage() },
+                    onRetry = { viewModel.pagination.retry() },
+                )
             }
         }
     }

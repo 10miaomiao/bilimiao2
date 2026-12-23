@@ -2,15 +2,14 @@ package cn.a10miaomiao.bilimiao.compose.pages.user
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import cn.a10miaomiao.bilimiao.compose.common.entity.FlowPaginationInfo
+import cn.a10miaomiao.bilimiao.compose.common.entity.PageData
+import cn.a10miaomiao.bilimiao.compose.common.entity.PaginationState
 import cn.a10miaomiao.bilimiao.compose.common.navigation.PageNavigation
 import com.a10miaomiao.bilimiao.comm.entity.ResponseData
-import com.a10miaomiao.bilimiao.comm.entity.ResultInfo
 import com.a10miaomiao.bilimiao.comm.entity.archive.ArchiveCursorInfo
 import com.a10miaomiao.bilimiao.comm.entity.archive.ArchiveInfo
 import com.a10miaomiao.bilimiao.comm.entity.archive.SeriesInfo
 import com.a10miaomiao.bilimiao.comm.entity.archive.SeriesListInfo
-import com.a10miaomiao.bilimiao.comm.entity.user.SpaceInfo
 import com.a10miaomiao.bilimiao.comm.network.BiliApiService
 import com.a10miaomiao.bilimiao.comm.network.MiaoHttp.Companion.json
 import com.a10miaomiao.bilimiao.comm.toast.GlobalToaster
@@ -29,18 +28,34 @@ class UserArchiveViewModel(
 ) : ViewModel(), DIAware {
 
     private val pageNavigation by instance<PageNavigation>()
-    //    var regionList = listOf<CheckPopupMenu.MenuItemInfo<Int>>(
-//        CheckPopupMenu.MenuItemInfo("全部(0)", 0),
-//    )
-//    var region = regionList[0]
-//
 
-    var rankOrder = MutableStateFlow("pubdate")
+    val rankOrder = MutableStateFlow("pubdate")
 
-    val isRefreshing = MutableStateFlow(false)
-    //    var total = 0
-    val list = FlowPaginationInfo<ArchiveInfo>()
-    private var lastAid: String = ""
+    val pagination = PaginationState<String, ArchiveInfo>(
+        scope = viewModelScope,
+        initialPageKey = "",
+    ) { aid ->
+        val res = BiliApiService.userApi
+            .upperVideoList(
+                vmid = vmid,
+                order = rankOrder.value,
+                aid = aid,
+                pageSize = 20,
+            )
+            .awaitCall()
+            .json<ResponseData<ArchiveCursorInfo>>()
+        if (res.code != 0) {
+            GlobalToaster.show(res.message)
+            throw RuntimeException(res.message)
+        }
+        val data = res.requireData()
+        val items: List<ArchiveInfo> = data.item ?: emptyList()
+        PageData(
+            items = items,
+            nextPageKey = items.lastOrNull()?.param ?: "",
+            isLastPage = !data.has_next,
+        )
+    }
 
     private val _seriesList = MutableStateFlow<List<SeriesInfo>>(listOf())
     val seriesList: StateFlow<List<SeriesInfo>> = _seriesList
@@ -48,82 +63,18 @@ class UserArchiveViewModel(
     private val _seriesTotal = MutableStateFlow(0)
     val seriesTotal: StateFlow<Int> = _seriesTotal
 
-    //
     init {
         loadSeriesList()
     }
 
-    fun initData() {
-        if (!list.loading.value && list.data.value.isEmpty()) {
-            loadData("")
-        }
-    }
-
-    private fun loadData(
-        aid: String = lastAid
-    ) = viewModelScope.launch(Dispatchers.IO){
-        try {
-            list.loading.value = true
-            val res = BiliApiService.userApi
-                .upperVideoList(
-                    vmid = vmid,
-//                    tid = region.value,
-                    order = rankOrder.value,
-                    aid = aid,
-                    pageSize = list.pageSize,
-                )
-                .awaitCall()
-                .json<ResponseData<ArchiveCursorInfo>>()
-            if (res.code == 0) {
-                val items: List<ArchiveInfo> = res.requireData().item ?: emptyList()
-                if (aid.isBlank()) {
-                    list.data.value = items.toMutableList()
-                } else {
-                    list.data.value = mutableListOf<ArchiveInfo>().apply {
-                        addAll(list.data.value)
-                        addAll(items)
-                    }
-                }
-                lastAid = items.lastOrNull()?.param ?: ""
-//                if (region.value == 0) {
-//                    total = res.data.count
-//                }
-                list.finished.value = !res.requireData().has_next
-            } else {
-                GlobalToaster.show(res.message)
-                throw Exception(res.message)
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            list.fail.value = e.message ?: e.toString()
-        } finally {
-            list.loading.value = false
-            isRefreshing.value = false
-        }
-    }
-
-    private fun tryAgainLoadData() {
-        loadData()
-    }
-
-    fun loadMore() {
-        if (!list.finished.value && !list.loading.value) {
-            loadData(lastAid)
-        }
-    }
-
-    fun refreshList() {
-        isRefreshing.value = true
-        list.finished.value = false
-        list.fail.value = ""
-    }
-
     fun changeRankOrder(value: String) {
+        if (rankOrder.value == value) return
         rankOrder.value = value
-        loadData("")
+        pagination.reset()
+        pagination.loadIfIdle()
     }
 
-    private fun loadSeriesList() = viewModelScope.launch(Dispatchers.IO){
+    private fun loadSeriesList() = viewModelScope.launch(Dispatchers.IO) {
         try {
             val res = BiliApiService.userApi.upperSeriesList(
                 vmid,
@@ -142,22 +93,22 @@ class UserArchiveViewModel(
         }
     }
 
-
     fun toSeriesList() {
         pageNavigation.navigate(UserMedialistPage(vmid))
     }
 
     fun toSeriesDetail(item: SeriesInfo) {
-        pageNavigation.navigate(UserMedialistPage(
-            mid = vmid,
-            bizId = item.param,
-            bizType = item.type,
-            bizTitle = item.title,
-        ))
+        pageNavigation.navigate(
+            UserMedialistPage(
+                mid = vmid,
+                bizId = item.param,
+                bizType = item.type,
+                bizTitle = item.title,
+            )
+        )
     }
 
     fun toVideoDetail(item: ArchiveInfo) {
         pageNavigation.navigateToVideoInfo(item.param)
     }
-
 }

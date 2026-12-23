@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -22,22 +21,23 @@ import cn.a10miaomiao.bilimiao.compose.common.addPaddingValues
 import cn.a10miaomiao.bilimiao.compose.common.constant.PageTabIds
 import cn.a10miaomiao.bilimiao.compose.common.diViewModel
 import cn.a10miaomiao.bilimiao.compose.common.emitter.EmitterAction
-import cn.a10miaomiao.bilimiao.compose.common.entity.FlowPaginationInfo
+import cn.a10miaomiao.bilimiao.compose.common.entity.PageData
+import cn.a10miaomiao.bilimiao.compose.common.entity.PaginationState
 import cn.a10miaomiao.bilimiao.compose.common.localContentInsets
 import cn.a10miaomiao.bilimiao.compose.common.localEmitter
 import cn.a10miaomiao.bilimiao.compose.common.navigation.PageNavigation
 import cn.a10miaomiao.bilimiao.compose.components.dyanmic.DynamicItemCard
 import cn.a10miaomiao.bilimiao.compose.components.list.ListStateBox
+import cn.a10miaomiao.bilimiao.compose.components.list.SwipeToRefresh
 import com.a10miaomiao.bilimiao.comm.network.BiliGRPCHttp
-import com.a10miaomiao.bilimiao.comm.utils.UrlUtil
-import com.a10miaomiao.bilimiao.comm.utils.miaoLogger
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import org.kodein.di.DI
 import org.kodein.di.DIAware
 import org.kodein.di.instance
+
+private data class DynamicPageKey(
+    val page: Long = 1L,
+    val historyOffset: String = "",
+)
 
 private class UserDynamicListContentViewModel(
     override val di: DI,
@@ -46,62 +46,26 @@ private class UserDynamicListContentViewModel(
 
     private val pageNavigation: PageNavigation by instance()
 
-    val isRefreshing = MutableStateFlow(false)
-    val list = FlowPaginationInfo<bilibili.app.dynamic.v2.DynamicItem>()
-    var listHistoryOffset = ""
-
-    init {
-        loadData(1)
-    }
-
-    private fun loadData(
-        pageNum: Int = list.pageNum
-    ) = viewModelScope.launch(Dispatchers.IO) {
-        try {
-            list.loading.value = true
-            val req = bilibili.app.dynamic.v2.DynSpaceReq(
-                hostUid = vmid.toLong(),
-                historyOffset = listHistoryOffset,
-                page = pageNum.toLong(),
-            )
-            val res = BiliGRPCHttp.request {
-                DynamicGRPC.dynSpace(req)
-            }.awaitCall()
-            listHistoryOffset = res.historyOffset
-            list.finished.value = !res.hasMore
-            list.pageNum = pageNum
-            if (pageNum == 1) {
-                list.data.value = res.list.toMutableList()
-            } else {
-                list.data.value = mutableListOf<bilibili.app.dynamic.v2.DynamicItem>()
-                    .apply {
-                        addAll(list.data.value)
-                        addAll(res.list)
-                    }
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            list.fail.value = "无法连接到御坂网络"
-        } finally {
-            list.loading.value = false
-            isRefreshing.value = false
-        }
-    }
-
-    fun tryAgainLoadData() = loadData()
-
-    fun refresh() {
-        listHistoryOffset = ""
-        isRefreshing.value = true
-        list.finished.value = false
-        list.fail.value = ""
-        loadData(1)
-    }
-
-    fun loadMore() {
-        if (!list.finished.value && !list.loading.value) {
-            loadData(list.pageNum + 1)
-        }
+    val pagination = PaginationState<DynamicPageKey, bilibili.app.dynamic.v2.DynamicItem>(
+        scope = viewModelScope,
+        initialPageKey = DynamicPageKey(),
+    ) { key ->
+        val req = bilibili.app.dynamic.v2.DynSpaceReq(
+            hostUid = vmid.toLong(),
+            historyOffset = key.historyOffset,
+            page = key.page,
+        )
+        val res = BiliGRPCHttp.request {
+            DynamicGRPC.dynSpace(req)
+        }.awaitCall()
+        PageData(
+            items = res.list,
+            nextPageKey = DynamicPageKey(
+                page = key.page + 1L,
+                historyOffset = res.historyOffset,
+            ),
+            isLastPage = !res.hasMore,
+        )
     }
 
     fun toDetailPage(
@@ -126,11 +90,12 @@ fun UserDynamicListContent(
     }
     val windowInsets = localContentInsets()
 
-    val listFlow = viewModel.list
-    val list by listFlow.data.collectAsState()
-    val listLoading by listFlow.loading.collectAsState()
-    val listFinished by listFlow.finished.collectAsState()
-    val listFail by listFlow.fail.collectAsState()
+    LaunchedEffect(Unit) {
+        viewModel.pagination.loadIfIdle()
+    }
+
+    val paginationState by viewModel.pagination.state.collectAsState()
+    val list = paginationState.items
 
     val listState = rememberLazyListState()
     val emitter = localEmitter()
@@ -138,43 +103,45 @@ fun UserDynamicListContent(
         emitter.collectAction<EmitterAction.DoubleClickTab> {
             if (it.tab == PageTabIds.UserDynamic) {
                 if (listState.firstVisibleItemIndex == 0) {
-                    viewModel.refresh()
+                    viewModel.pagination.refresh()
                 } else {
                     listState.animateScrollToItem(0)
                 }
             }
         }
     }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        state = listState,
-        contentPadding = windowInsets.addPaddingValues(
-            addTop = -windowInsets.topDp.dp + 10.dp,
-            addBottom = 10.dp
-        ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    SwipeToRefresh(
+        refreshing = paginationState.isRefreshing,
+        onRefresh = { viewModel.pagination.refresh() },
     ) {
-        items(list) {
-            DynamicItemCard(
-                modifier = Modifier
-                    .widthIn(max = 600.dp)
-                    .fillMaxWidth(),
-                item = it,
-                isJumpToUser = false,
-                onClick = {
-                    viewModel.toDetailPage(it)
-                },
-            )
-        }
-        item {
-            ListStateBox(
-                loading = listLoading,
-                finished = listFinished,
-                fail = listFail,
-                listData = list,
-            ) {
-                viewModel.loadMore()
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = windowInsets.addPaddingValues(
+                addTop = -windowInsets.topDp.dp + 10.dp,
+                addBottom = 10.dp
+            ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(list) {
+                DynamicItemCard(
+                    modifier = Modifier
+                        .widthIn(max = 600.dp)
+                        .fillMaxWidth(),
+                    item = it,
+                    isJumpToUser = false,
+                    onClick = {
+                        viewModel.toDetailPage(it)
+                    },
+                )
+            }
+            item {
+                ListStateBox(
+                    state = paginationState,
+                    onLoadMore = { viewModel.pagination.loadNextPage() },
+                    onRetry = { viewModel.pagination.retry() },
+                )
             }
         }
     }
