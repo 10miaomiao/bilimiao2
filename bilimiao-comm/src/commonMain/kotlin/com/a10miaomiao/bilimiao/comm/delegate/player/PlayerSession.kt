@@ -53,6 +53,58 @@ import org.openani.mediamp.source.UriMediaData
  * 自动连播）通过 [onPlaybackCompleted] 回调交给当前存活的 [PlayerDelegateImpl]，
  * 并在其销毁时注销。
  */
+/**
+ * 定时关闭计时模式
+ */
+enum class AutoStopTimerMode(
+    val label: String,
+    val description: String,
+) {
+    /** 实际经过的时间（墙钟时间，无论是否暂停或缓冲都会继续倒计时） */
+    ELAPSED_TIME(
+        label = "实际经过时间",
+        description = "按现实时间持续倒计时，暂停或缓冲时也会继续计时",
+    ),
+
+    /** 实际播放的时间（仅在视频播放中倒计时，暂停或缓冲时暂停计时） */
+    PLAYING_TIME(
+        label = "实际播放时间",
+        description = "仅在视频播放中倒计时，暂停或缓冲时会暂停计时",
+    ),
+}
+
+/**
+ * 定时关闭状态（不可变快照）
+ */
+data class AutoStopTimerState(
+    /** 总定时时长（秒，0 表示关闭） */
+    val durationSeconds: Int = 0,
+    /** 剩余时长（秒，0 表示未开启或已结束） */
+    val remainingSeconds: Int = 0,
+    /** 计时模式（默认按实际经过时间倒计时） */
+    val mode: AutoStopTimerMode = AutoStopTimerMode.ELAPSED_TIME,
+) {
+    /** 定时关闭是否处于生效倒计时中 */
+    val isActive: Boolean
+        get() = durationSeconds > 0 && remainingSeconds > 0
+
+    /** 剩余时间比例（0f..1f） */
+    val progress: Float
+        get() = if (isActive) {
+            (remainingSeconds.toFloat() / durationSeconds.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
+    /** 格式化剩余时间为 `m:ss`（未开启时返回 null） */
+    fun formatRemaining(): String? {
+        if (!isActive) return null
+        val min = remainingSeconds / 60
+        val sec = remainingSeconds % 60
+        return "${min}:${sec.toString().padStart(2, '0')}"
+    }
+}
+
 class PlayerSession {
 
     /** 当前播放器实例（进程内唯一，由 [PlayerDelegateImpl.createPlayer] 创建一次） */
@@ -88,41 +140,60 @@ class PlayerSession {
     val pictureInPictureFlow = MutableStateFlow(false)
     val pictureInPicture: StateFlow<Boolean> = pictureInPictureFlow.asStateFlow()
 
-    /** 定时关闭总时长（秒，0 表示关闭） */
-    val autoStopDurationFlow = MutableStateFlow(0)
-
-    /** 定时关闭剩余时长（秒，0 表示未开启或已结束） */
-    val autoStopRemainingFlow = MutableStateFlow(0)
+    /** 定时关闭状态（合并总时长、剩余时间与计时模式，确保原子更新） */
+    private val _autoStopTimerFlow = MutableStateFlow(AutoStopTimerState())
+    val autoStopTimerFlow: StateFlow<AutoStopTimerState> = _autoStopTimerFlow.asStateFlow()
 
     /** 定时关闭倒计时任务 */
     private var autoStopJob: Job? = null
+
+    /**
+     * 切换定时关闭计时模式（切换后立即对当前倒计时生效）
+     */
+    fun setAutoStopMode(mode: AutoStopTimerMode) {
+        _autoStopTimerFlow.update { it.copy(mode = mode) }
+    }
 
     /**
      * 设置定时关闭播放时长（秒）
      *
      * 任务归会话所有，因此 Activity 重建不会中断倒计时；传入 `<= 0` 时取消定时关闭。
      */
-    fun setAutoStopDuration(durationSeconds: Int) {
+    fun setAutoStopDuration(durationSeconds: Int, mode: AutoStopTimerMode? = null) {
         autoStopJob?.cancel()
         autoStopJob = null
         val normalized = durationSeconds.coerceAtLeast(0)
-        autoStopDurationFlow.value = normalized
+        _autoStopTimerFlow.update { current ->
+            current.copy(
+                durationSeconds = normalized,
+                remainingSeconds = normalized,
+                mode = mode ?: current.mode,
+            )
+        }
         if (normalized == 0) {
-            autoStopRemainingFlow.value = 0
             return
         }
-        autoStopRemainingFlow.value = normalized
         autoStopJob = coroutineScope.launch {
             var remaining = normalized
             while (isActive && remaining > 0) {
                 delay(1000L)
-                remaining--
-                autoStopRemainingFlow.value = remaining
+                val shouldTick = when (_autoStopTimerFlow.value.mode) {
+                    AutoStopTimerMode.ELAPSED_TIME -> true
+                    AutoStopTimerMode.PLAYING_TIME -> playbackStateFlow.value.status == PlaybackStatus.Playing
+                }
+                if (shouldTick) {
+                    remaining--
+                    _autoStopTimerFlow.update { it.copy(remainingSeconds = remaining) }
+                }
             }
             if (isActive && remaining <= 0) {
                 autoStopJob = null
-                autoStopDurationFlow.value = 0
-                autoStopRemainingFlow.value = 0
+                _autoStopTimerFlow.update {
+                    it.copy(
+                        durationSeconds = 0,
+                        remainingSeconds = 0,
+                    )
+                }
                 mediampPlayer?.pause()
                 GlobalToaster.show("定时关闭时间已到，已暂停播放")
             }

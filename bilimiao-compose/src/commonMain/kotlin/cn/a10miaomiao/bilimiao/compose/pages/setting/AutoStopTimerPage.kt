@@ -3,6 +3,7 @@ package cn.a10miaomiao.bilimiao.compose.pages.setting
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -23,12 +25,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import cn.a10miaomiao.bilimiao.compose.base.ComposePage
 import cn.a10miaomiao.bilimiao.compose.common.diViewModel
 import cn.a10miaomiao.bilimiao.compose.common.localContentInsets
 import cn.a10miaomiao.bilimiao.compose.common.mypage.PageConfig
+import com.a10miaomiao.bilimiao.comm.delegate.player.AutoStopTimerMode
+import com.a10miaomiao.bilimiao.comm.delegate.player.BasePlayerDelegate
+import com.a10miaomiao.bilimiao.comm.delegate.player.entity.PlaybackStatus
 import com.a10miaomiao.bilimiao.comm.store.PlayerStore
 import kotlinx.serialization.Serializable
 import org.kodein.di.DI
@@ -52,12 +58,17 @@ private class AutoStopTimerPageViewModel(
 ) : ViewModel(), DIAware {
 
     private val playerStore: PlayerStore by di.instance()
+    private val playerDelegate: BasePlayerDelegate by di.instance()
 
-    val autoStopDurationFlow = playerStore.autoStopDurationFlow
-    val autoStopRemainingFlow = playerStore.autoStopRemainingFlow
+    val autoStopTimerFlow = playerStore.autoStopTimerFlow
+    val playbackStateFlow = playerDelegate.playbackState
 
     fun setAutoStopDuration(duration: Int) {
         playerStore.setAutoStopDuration(duration)
+    }
+
+    fun setAutoStopMode(mode: AutoStopTimerMode) {
+        playerStore.setAutoStopMode(mode)
     }
 }
 
@@ -72,16 +83,16 @@ private fun AutoStopTimerPageContent(
 
     val windowInsets = localContentInsets()
 
-    val autoStopDuration by viewModel.autoStopDurationFlow.collectAsState()
-    val autoStopRemaining by viewModel.autoStopRemainingFlow.collectAsState()
-    val isActive = autoStopDuration > 0 && autoStopRemaining > 0
-    val displaySeconds = if (isActive) autoStopRemaining else autoStopDuration
-    val progress = if (isActive) {
-        (autoStopRemaining.toFloat() / autoStopDuration.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
+    val timerState by viewModel.autoStopTimerFlow.collectAsState()
+    val playbackState by viewModel.playbackStateFlow.collectAsState()
+    val isActive = timerState.isActive
+    val isTimerPaused = isActive &&
+        timerState.mode == AutoStopTimerMode.PLAYING_TIME &&
+        playbackState.status != PlaybackStatus.Playing
+    val displaySeconds = if (isActive) timerState.remainingSeconds else timerState.durationSeconds
+    var sliderValue by remember(timerState.durationSeconds) {
+        mutableFloatStateOf(timerState.durationSeconds.toFloat())
     }
-    var sliderValue by remember(autoStopDuration) { mutableFloatStateOf(autoStopDuration.toFloat()) }
 
     Column(
         modifier = Modifier
@@ -99,7 +110,11 @@ private fun AutoStopTimerPageContent(
 
         // 当前状态标签
         Text(
-            text = if (isActive) "剩余时间" else "当前设置",
+            text = when {
+                isTimerPaused -> "剩余时间（已暂停计时）"
+                isActive -> "剩余时间"
+                else -> "当前设置"
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.primary
         )
@@ -116,20 +131,38 @@ private fun AutoStopTimerPageContent(
         if (isActive) {
             Spacer(modifier = Modifier.height(12.dp))
             LinearProgressIndicator(
-                progress = { progress },
+                progress = { timerState.progress },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp),
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "共 ${formatDuration(autoStopDuration)}",
+                text = "共 ${formatDuration(timerState.durationSeconds)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // 计时模式选择
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        ) {
+            AutoStopTimerMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = timerState.mode == mode,
+                    onClick = { viewModel.setAutoStopMode(mode) },
+                    label = { Text(text = mode.label) },
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
 
         // 滑块
         Slider(
@@ -189,9 +222,10 @@ private fun AutoStopTimerPageContent(
 
         // 提示文字
         Text(
-            text = "定时关闭会在倒计时结束后自动暂停播放",
+            text = "${timerState.mode.description}，倒计时结束后自动暂停播放",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 24.dp)
         )
     }

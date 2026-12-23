@@ -224,14 +224,8 @@ fun BiliVideoScaffold(
     // 播放器控制依赖的服务（通过 Kodein 注入）
     val userStore: UserStore by rememberInstance()
     val playerStore: PlayerStore by rememberInstance()
-    val autoStopRemaining by playerStore.autoStopRemainingFlow.collectAsState()
-    val autoStopTimerText = if (autoStopRemaining > 0) {
-        val min = autoStopRemaining / 60
-        val sec = autoStopRemaining % 60
-        "${min}:${sec.toString().padStart(2, '0')}"
-    } else {
-        null
-    }
+    val autoStopTimer by playerStore.autoStopTimerFlow.collectAsState()
+    val autoStopTimerText = autoStopTimer.formatRemaining()
     val bottomSheetState: BottomSheetState by rememberInstance()
     // 播放列表入口暂时关闭，需要时连同下方 actions 中的入口一起取消注释
 //    val playListStore: PlayListStore by rememberInstance()

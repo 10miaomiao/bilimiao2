@@ -175,8 +175,7 @@ private fun StartIndexList(
     val userState by userStore.stateFlow.collectAsState()
     val playerStore by rememberInstance<PlayerStore>()
     val playerState by playerStore.stateFlow.collectAsState()
-    val autoStopDuration by playerStore.autoStopDurationFlow.collectAsState()
-    val autoStopRemaining by playerStore.autoStopRemainingFlow.collectAsState()
+    val autoStopTimer by playerStore.autoStopTimerFlow.collectAsState()
     val playerDelegate by rememberInstance<BasePlayerDelegate>()
     val pageNavigation = localPageNavigation()
 
@@ -220,8 +219,7 @@ private fun StartIndexList(
                     aid = playerState.aid,
                     title = playerState.title,
                     cover = playerState.cover,
-                    autoStopDuration = autoStopDuration,
-                    autoStopRemaining = autoStopRemaining,
+                    autoStopTimer = autoStopTimer,
                     onClick = {
                         if (playerState.type === "video") {
                             pageNavigation.navigate(

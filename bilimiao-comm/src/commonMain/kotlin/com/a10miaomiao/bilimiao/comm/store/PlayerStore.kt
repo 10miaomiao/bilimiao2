@@ -1,6 +1,7 @@
 package com.a10miaomiao.bilimiao.comm.store
 
 import androidx.lifecycle.ViewModel
+import com.a10miaomiao.bilimiao.comm.delegate.player.AutoStopTimerMode
 import com.a10miaomiao.bilimiao.comm.delegate.player.BasePlayerSource
 import com.a10miaomiao.bilimiao.comm.delegate.player.PlayerSession
 import com.a10miaomiao.bilimiao.comm.entity.ResultInfo
@@ -45,13 +46,9 @@ class PlayerStore(override val di: DI) :
         var cover: String = "",
     )
 
-    val autoStopDurationFlow = PlayerSession.shared.autoStopDurationFlow
+    val autoStopTimerFlow = PlayerSession.shared.autoStopTimerFlow
 
-    val autoStopDuration get() = autoStopDurationFlow.value
-
-    val autoStopRemainingFlow = PlayerSession.shared.autoStopRemainingFlow
-
-    val autoStopRemaining get() = autoStopRemainingFlow.value
+    val autoStopTimer get() = autoStopTimerFlow.value
 
     override val stateFlow = MutableStateFlow(State())
     override fun copyState() = state.copy()
@@ -199,8 +196,12 @@ class PlayerStore(override val di: DI) :
         return currentPosition > 0 || isLoop
     }
 
-    fun setAutoStopDuration(duration: Int) {
-        PlayerSession.shared.setAutoStopDuration(duration)
+    fun setAutoStopDuration(duration: Int, mode: AutoStopTimerMode? = null) {
+        PlayerSession.shared.setAutoStopDuration(duration, mode)
+    }
+
+    fun setAutoStopMode(mode: AutoStopTimerMode) {
+        PlayerSession.shared.setAutoStopMode(mode)
     }
 }
 

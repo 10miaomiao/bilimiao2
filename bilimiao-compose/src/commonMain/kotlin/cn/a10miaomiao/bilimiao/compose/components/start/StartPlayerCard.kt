@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.a10miaomiao.bilimiao.compose.components.miao.MiaoOutlinedCard
 import coil3.compose.AsyncImage
+import com.a10miaomiao.bilimiao.comm.delegate.player.AutoStopTimerState
 import com.a10miaomiao.bilimiao.comm.store.PlayListStore
 import com.a10miaomiao.bilimiao.comm.utils.UrlUtil
 import org.kodein.di.compose.rememberInstance
@@ -47,8 +48,7 @@ fun StartPlayerCard(
     aid: String = "",
     title: String = "",
     cover: String = "",
-    autoStopDuration: Int = 0,
-    autoStopRemaining: Int = 0,
+    autoStopTimer: AutoStopTimerState = AutoStopTimerState(),
     onClick: () -> Unit = {},
     onLyricClick: () -> Unit = {},
     onPlayListClick: () -> Unit = {},
@@ -57,12 +57,9 @@ fun StartPlayerCard(
 ) {
     val playListStore by rememberInstance<PlayListStore>()
     val playListState by playListStore.stateFlow.collectAsState()
-    val hasAutoStopTimer = autoStopDuration > 0 && autoStopRemaining > 0
-    val autoStopProgress = if (hasAutoStopTimer) {
-        (autoStopRemaining.toFloat() / autoStopDuration.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
+    val hasAutoStopTimer = autoStopTimer.isActive
+    val autoStopProgress = autoStopTimer.progress
+    val autoStopText = autoStopTimer.formatRemaining()
 
     MiaoOutlinedCard(
         modifier = modifier,
@@ -181,9 +178,7 @@ fun StartPlayerCard(
                         Spacer(modifier = Modifier.weight(1f))
                     }
 
-                    if (hasAutoStopTimer) {
-                        val min = autoStopRemaining / 60
-                        val sec = autoStopRemaining % 60
+                    if (autoStopText != null) {
                         CompactChipButton(
                             onClick = onAutoStopTimerClick,
                             isHighlighted = true,
@@ -196,7 +191,7 @@ fun StartPlayerCard(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "${min}:${sec.toString().padStart(2, '0')}",
+                                text = autoStopText,
                                 maxLines = 1,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary,
