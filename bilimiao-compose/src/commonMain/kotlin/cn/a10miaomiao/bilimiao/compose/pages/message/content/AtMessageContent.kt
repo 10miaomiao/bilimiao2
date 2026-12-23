@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -15,7 +16,8 @@ import androidx.compose.ui.unit.dp
 import cn.a10miaomiao.bilimiao.compose.pages.community.ReplyDetailListPage
 import cn.a10miaomiao.bilimiao.compose.pages.user.UserSpacePage
 import cn.a10miaomiao.bilimiao.compose.common.diViewModel
-import cn.a10miaomiao.bilimiao.compose.common.entity.FlowPaginationInfo
+import cn.a10miaomiao.bilimiao.compose.common.entity.PageData
+import cn.a10miaomiao.bilimiao.compose.common.entity.PaginationState
 import cn.a10miaomiao.bilimiao.compose.common.localContentInsets
 import cn.a10miaomiao.bilimiao.compose.common.navigation.BilibiliNavigation
 import cn.a10miaomiao.bilimiao.compose.common.navigation.PageNavigation
@@ -30,11 +32,6 @@ import com.a10miaomiao.bilimiao.comm.entity.message.MessageResponseInfo
 import com.a10miaomiao.bilimiao.comm.network.BiliApiService
 import com.a10miaomiao.bilimiao.comm.network.MiaoHttp.Companion.json
 import com.a10miaomiao.bilimiao.comm.store.MessageStore
-import com.a10miaomiao.bilimiao.comm.utils.miaoLogger
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import org.kodein.di.DI
 import org.kodein.di.DIAware
 import org.kodein.di.instance
@@ -46,65 +43,24 @@ private class AtMessageContentModel(
     private val pageNavigation by instance<PageNavigation>()
     private val messageStore by instance<MessageStore>()
 
-    val isRefreshing = MutableStateFlow(false)
-    val list = FlowPaginationInfo<AtMessageInfo>()
-    var _cursor: MessageCursorInfo? = null
-
-    init {
-        loadData()
-    }
-
-    fun loadData(
-        id: Long = 0L,
-        time: Long = 0L,
-    ) = viewModelScope.launch(Dispatchers.IO) {
-        try {
-            list.loading.value = true
-            val res = BiliApiService.messageApi
-                .at(id, time)
-                .awaitCall()
-                .json<ResponseData<MessageResponseInfo<AtMessageInfo>>>()
-            if (res.isSuccess) {
-                messageStore.clearAtUnread()
-                _cursor = res.requireData().cursor
-                if (id == 0L) {
-                    list.data.value = res.requireData().items
-                } else {
-                    list.data.value = mutableListOf<AtMessageInfo>().apply {
-                        addAll(list.data.value)
-                        addAll(res.requireData().items)
-                    }
-                }
-                list.finished.value = res.requireData().items.isEmpty()
-            } else {
-                list.fail.value = res.message
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            list.fail.value = e.message ?: e.toString()
-        } finally {
-            list.loading.value = false
-            isRefreshing.value = false
+    val pagination = PaginationState<MessageCursorInfo?, AtMessageInfo>(
+        scope = viewModelScope,
+        initialPageKey = null,
+    ) { cursor ->
+        val res = BiliApiService.messageApi
+            .at(cursor?.id ?: 0L, cursor?.time ?: 0L)
+            .awaitCall()
+            .json<ResponseData<MessageResponseInfo<AtMessageInfo>>>()
+        if (!res.isSuccess) {
+            throw RuntimeException(res.message)
         }
-    }
-
-    fun loadMore() {
-        if (
-            !list.finished.value &&
-            !list.loading.value
-        ) {
-            _cursor?.let {
-                loadData(it.id, it.time)
-            }
-        }
-    }
-
-    fun refresh() {
-        isRefreshing.value = true
-        list.finished.value = false
-        list.fail.value = ""
-        _cursor = null
-        loadData()
+        messageStore.clearAtUnread()
+        val data = res.requireData()
+        PageData(
+            items = data.items,
+            nextPageKey = data.cursor,
+            isLastPage = data.items.isEmpty(),
+        )
     }
 
     fun toUserPage(item: AtMessageInfo) {
@@ -147,24 +103,28 @@ private class AtMessageContentModel(
 
 
 @Composable
-internal fun AtMessageContent() {
+internal fun AtMessageContent(
+    isActive: Boolean,
+) {
     val viewModel: AtMessageContentModel = diViewModel { AtMessageContentModel(it) }
     val windowInsets = localContentInsets()
 
+    LaunchedEffect(isActive) {
+        if (isActive) {
+            viewModel.pagination.loadIfIdle()
+        }
+    }
 
-    val list by viewModel.list.data.collectAsState()
-    val listLoading by viewModel.list.loading.collectAsState()
-    val listFinished by viewModel.list.finished.collectAsState()
-    val listFail by viewModel.list.fail.collectAsState()
-    val isRefreshing by viewModel.isRefreshing.collectAsState()
+    val paginationState by viewModel.pagination.state.collectAsState()
+    val list = paginationState.items
 
     SwipeToRefresh(
         modifier = Modifier.padding(
             start = windowInsets.leftDp.dp,
             end = windowInsets.rightDp.dp,
         ),
-        refreshing = isRefreshing,
-        onRefresh = { viewModel.refresh() },
+        refreshing = paginationState.isRefreshing,
+        onRefresh = { viewModel.pagination.refresh() },
     ) {
         LazyColumn() {
             items(list.size, { list[it].id }) {
@@ -197,13 +157,10 @@ internal fun AtMessageContent() {
                     modifier = Modifier.padding(
                         bottom = windowInsets.bottom
                     ),
-                    loading = listLoading,
-                    finished = listFinished,
-                    fail = listFail,
-                    listData = list,
-                ) {
-                    viewModel.loadMore()
-                }
+                    state = paginationState,
+                    onLoadMore = { viewModel.pagination.loadNextPage() },
+                    onRetry = { viewModel.pagination.retry() },
+                )
             }
         }
     }

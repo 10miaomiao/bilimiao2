@@ -62,14 +62,14 @@ private sealed class MessagePageTab(
     val name: String,
 ) {
     @Composable
-    abstract fun PageContent()
+    abstract fun PageContent(isActive: Boolean)
     data object Reply : MessagePageTab(
         id = 0,
         name = "回复我的"
     ) {
         @Composable
-        override fun PageContent() {
-            ReplyMessageContent()
+        override fun PageContent(isActive: Boolean) {
+            ReplyMessageContent(isActive)
         }
     }
 
@@ -78,8 +78,8 @@ private sealed class MessagePageTab(
         name = "@我的"
     ) {
         @Composable
-        override fun PageContent() {
-            AtMessageContent()
+        override fun PageContent(isActive: Boolean) {
+            AtMessageContent(isActive)
         }
     }
 
@@ -88,8 +88,8 @@ private sealed class MessagePageTab(
         name = "收到的赞"
     ) {
         @Composable
-        override fun PageContent() {
-            LikeMessageContent()
+        override fun PageContent(isActive: Boolean) {
+            LikeMessageContent(isActive)
         }
     }
 
@@ -194,7 +194,8 @@ private fun MessagePageContent(
             state = pagerState,
         ) { index ->
             saveableStateHolder.SaveableStateProvider(index) {
-                viewModel.tabs[index].PageContent()
+                val isActive = index == pagerState.settledPage
+                viewModel.tabs[index].PageContent(isActive)
             }
         }
     }
