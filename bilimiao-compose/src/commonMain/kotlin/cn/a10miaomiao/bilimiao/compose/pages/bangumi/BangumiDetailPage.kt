@@ -410,9 +410,7 @@ private fun BangumiDetailPageContent(
     }
 
     val scope = rememberCoroutineScope()
-    val chainScrollableLayoutState = rememberChainScrollableLayoutState(
-        maxScrollPosition = 340.dp,
-    )
+    val chainScrollableLayoutState = rememberChainScrollableLayoutState()
     val seasonsListState = rememberLazyListState()
     val episodesListState = rememberLazyListState()
 

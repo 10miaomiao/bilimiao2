@@ -167,9 +167,7 @@ private fun SubtitleStyleSettingContent() {
     val listState = rememberLazyListState()
     // 偏好流只创建一次：单栏/双栏切换时 LazyColumn 会换位置，重复创建会出现两个写回者
     val preferenceFlow = rememberPreferenceFlow(dataStore)
-    val chainScrollableLayoutState = rememberChainScrollableLayoutState(
-        maxScrollPosition = TOP_CONTENT_HEIGHT,
-    )
+    val chainScrollableLayoutState = rememberChainScrollableLayoutState()
 
     // 已持久化的字幕样式：也是实时值的同步来源
     val spec by remember(dataStore) {

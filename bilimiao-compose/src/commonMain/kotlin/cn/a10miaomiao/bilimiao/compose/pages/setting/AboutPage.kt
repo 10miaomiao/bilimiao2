@@ -228,9 +228,7 @@ private fun AboutPageContent(
     val windowInsets = localContentInsets()
     val platformContext = LocalPlatformContext.current
 
-    val chainScrollableLayoutState = rememberChainScrollableLayoutState(
-        maxScrollPosition = 340.dp,
-    )
+    val chainScrollableLayoutState = rememberChainScrollableLayoutState()
     val listState = rememberLazyListState()
     val contributionsList = viewModel.contributorsList.collectAsState()
 

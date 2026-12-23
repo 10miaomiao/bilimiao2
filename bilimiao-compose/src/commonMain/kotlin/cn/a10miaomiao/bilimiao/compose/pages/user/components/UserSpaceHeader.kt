@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -184,7 +185,6 @@ private fun NumBox(
 @Composable
 fun UserSpaceHeader(
     modifier: Modifier = Modifier,
-    isLargeScreen: Boolean = false,
     viewModel: UserSpaceViewModel,
     archiveViewModel: UserArchiveViewModel,
 ) {
@@ -200,9 +200,10 @@ fun UserSpaceHeader(
 
     val contentInsets = localContentInsets()
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier,
     ) {
+        val isLargeScreen = maxWidth > 600.dp
         AsyncImage(
             model = UrlUtil.autoHttps(detailData.images.imgUrl),
             contentDescription = null,

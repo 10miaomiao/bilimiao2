@@ -19,17 +19,10 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.with
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.scrollable
-import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -41,16 +34,9 @@ import androidx.compose.material3.TabRowDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import cn.a10miaomiao.bilimiao.compose.base.ComposePage
 import cn.a10miaomiao.bilimiao.compose.common.diViewModel
@@ -78,7 +64,6 @@ import com.a10miaomiao.bilimiao.comm.mypage.myMenu
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.kodein.di.compose.rememberInstance
-import kotlin.math.roundToInt
 
 @Serializable
 data class UserSpacePage(
@@ -274,75 +259,40 @@ private fun UserSpacePageDetailContent(
         onSearchSelfPage = viewModel::searchSelfPage
     )
 
-    val maxHeaderSize = remember { mutableStateOf(0 to 0) }
-    val density = LocalDensity.current
-    val chainScrollableLayoutState = rememberChainScrollableLayoutState(
-        density.run { maxHeaderSize.value.second.toDp() },
-        windowInsets.topDp.dp,
-    )
-    val isLargeScreen = remember(maxHeaderSize.value.first) {
-        density.run { maxHeaderSize.value.first.toDp() } > 600.dp
-    }
-    val headerScrollableState = rememberScrollableState { 0f }
+    val chainScrollableLayoutState = rememberChainScrollableLayoutState()
     val scope = rememberCoroutineScope()
     val emitter = localEmitter()
+    val combinedTabClick = combinedTabDoubleClick(
+        pagerState = viewModel.pagerState,
+        onDoubleClick = {
+            scope.launch {
+                emitter.emit(
+                    EmitterAction.DoubleClickTab(
+                        tab = viewModel.tabs[it].id
+                    )
+                )
+            }
+        }
+    )
 
     ChainScrollableLayout(
         modifier = Modifier.fillMaxSize(),
         state = chainScrollableLayoutState,
-    ) { state ->
-        val alpha = state.headerFraction
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .offset {
-                    IntOffset(
-                        0,
-                        (-state.getHeightOffset()).roundToInt()
-                    )
-                }
-                .background(MaterialTheme.colorScheme.background)
-                .scrollable(headerScrollableState, Orientation.Vertical),
-        ) {
-            UserSpaceHeader(
+        minScrollPosition = windowInsets.topDp.dp,
+        header = {
+            Box(
                 modifier = Modifier
-                    .height(IntrinsicSize.Min)
                     .fillMaxWidth()
-                    .alpha(alpha)
-                    .onGloballyPositioned { coordinates ->
-                        val headerHeight = coordinates.size.height
-                        val headerWidth = coordinates.size.width
-                        if (maxHeaderSize.value.first != headerWidth ||
-                            maxHeaderSize.value.second != headerHeight
-                        ) {
-                            maxHeaderSize.value = headerWidth to headerHeight
-                        }
-                    },
-                isLargeScreen = isLargeScreen,
-                viewModel = viewModel,
-                archiveViewModel = archiveViewModel,
-            )
-        }
-        val combinedTabClick = combinedTabDoubleClick(
-            pagerState = viewModel.pagerState,
-            onDoubleClick = {
-                scope.launch {
-                    emitter.emit(
-                        EmitterAction.DoubleClickTab(
-                            tab = viewModel.tabs[it].id
-                        ))
-                }
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
+                UserSpaceHeader(
+                    modifier = Modifier.fillMaxWidth(),
+                    viewModel = viewModel,
+                    archiveViewModel = archiveViewModel,
+                )
             }
-        )
-        Column(
-            modifier = Modifier
-                .offset {
-                    IntOffset(
-                        0,
-                        (state.maxPx - state.getHeightOffset()).roundToInt()
-                    )
-                },
-        ) {
+        },
+        stickyHeader = {
             TabRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -350,8 +300,7 @@ private fun UserSpacePageDetailContent(
                     .padding(
                         start = windowInsets.leftDp.dp,
                         end = windowInsets.rightDp.dp,
-                    )
-                    .scrollable(headerScrollableState, Orientation.Vertical),
+                    ),
                 selectedTabIndex = viewModel.pagerState.currentPage,
                 indicator = { positions ->
                     TabRowDefaults.PrimaryIndicator(
@@ -376,18 +325,17 @@ private fun UserSpacePageDetailContent(
                     )
                 }
             }
+        },
+        content = {
             val saveableStateHolder = rememberSaveableStateHolder()
             HorizontalPager(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .weight(1f)
-                    .padding(bottom = state.minScrollPosition),
+                modifier = Modifier.fillMaxSize(),
                 state = viewModel.pagerState,
             ) { index ->
                 saveableStateHolder.SaveableStateProvider(index) {
                     viewModel.tabs[index].PageContent()
                 }
             }
-        }
-    }
+        },
+    )
 }

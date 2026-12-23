@@ -1,20 +1,25 @@
 package cn.a10miaomiao.bilimiao.compose.components.layout
 
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.rememberScrollableState
-import androidx.compose.foundation.gestures.scrollable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import cn.a10miaomiao.bilimiao.compose.components.layout.chain_scrollable.ChainScrollableLayout
 import cn.a10miaomiao.bilimiao.compose.components.layout.chain_scrollable.ChainScrollableLayoutState
-import kotlin.math.roundToInt
+import cn.a10miaomiao.bilimiao.compose.components.layout.chain_scrollable.rememberChainScrollableLayoutState
 
 @Composable
 fun DoubleColumnAutofitLayout(
@@ -22,11 +27,13 @@ fun DoubleColumnAutofitLayout(
     innerPadding: PaddingValues = PaddingValues(),
     // 双栏展开断点：容器宽度大于该值时使用双栏布局
     twoColumnMinWidth: Dp,
-    // 单栏布局时上方内容区域的高度
-    topContentHeight: Dp,
+    // 单栏布局时上方内容区域的高度；为 null 时由 leftContent 自身高度决定
+    topContentHeight: Dp? = null,
+    // 单栏布局折叠后顶部至少保留的高度（通常是状态栏高度）
+    minScrollPosition: Dp = 0.dp,
     // 双栏布局时右栏的宽度上限，为 null 时右栏与左栏平分宽度
     rightColumnMaxWidth: Dp? = null,
-    chainScrollableLayoutState: ChainScrollableLayoutState,
+    chainScrollableLayoutState: ChainScrollableLayoutState = rememberChainScrollableLayoutState(),
     leftContent: @Composable BoxScope.(Orientation, PaddingValues) -> Unit,
     content: @Composable BoxScope.(Orientation, PaddingValues) -> Unit,
 ) {
@@ -34,21 +41,31 @@ fun DoubleColumnAutofitLayout(
         modifier = modifier
     ) {
         val layoutDirection = LocalLayoutDirection.current
+        val leftPadding = if (layoutDirection == LayoutDirection.Ltr) {
+            innerPadding.calculateStartPadding(layoutDirection)
+        } else {
+            innerPadding.calculateEndPadding(layoutDirection)
+        }
+        val rightPadding = if (layoutDirection == LayoutDirection.Ltr) {
+            innerPadding.calculateEndPadding(layoutDirection)
+        } else {
+            innerPadding.calculateStartPadding(layoutDirection)
+        }
+        val topPadding = innerPadding.calculateTopPadding()
+        val bottomPadding = innerPadding.calculateBottomPadding()
+
         if (maxWidth > twoColumnMinWidth) {
             val containerWidth = maxWidth
-            Row() {
+            Row {
                 Box(
                     modifier = Modifier.weight(1f)
                 ) {
                     leftContent(
                         Orientation.Horizontal,
                         PaddingValues.Absolute(
-                            left = if (layoutDirection == LayoutDirection.Ltr)
-                                innerPadding.calculateStartPadding(layoutDirection) else 0.dp,
-                            right = if (layoutDirection == LayoutDirection.Rtl)
-                                innerPadding.calculateEndPadding(layoutDirection) else 0.dp,
-                            top = innerPadding.calculateTopPadding(),
-                            bottom = innerPadding.calculateBottomPadding(),
+                            left = leftPadding,
+                            top = topPadding,
+                            bottom = bottomPadding,
                         )
                     )
                 }
@@ -63,68 +80,49 @@ fun DoubleColumnAutofitLayout(
                     content(
                         Orientation.Horizontal,
                         PaddingValues.Absolute(
-                            left = if (layoutDirection == LayoutDirection.Rtl)
-                                innerPadding.calculateStartPadding(layoutDirection) else 0.dp,
-                            right = if (layoutDirection == LayoutDirection.Ltr)
-                                innerPadding.calculateEndPadding(layoutDirection) else 0.dp,
-                            top = innerPadding.calculateTopPadding(),
-                            bottom = innerPadding.calculateBottomPadding(),
+                            right = rightPadding,
+                            top = topPadding,
+                            bottom = bottomPadding,
                         )
                     )
                 }
             }
         } else {
-            val scrollableState = rememberScrollableState { 0f }
             ChainScrollableLayout(
-                modifier = modifier,
+                modifier = Modifier.matchParentSize(),
                 state = chainScrollableLayoutState,
-            ) { state ->
-                Box(
-                    modifier = Modifier
-                        .height(topContentHeight)
-                        // 偏移与透明度都在布局/绘制阶段读取 state，
-                        // 这样 topContentHeight 变化（如封面显示/隐藏的动画）
-                        // 以及滚动时都能立即跟随，无需等待重组
-                        .offset {
-                            IntOffset(0, (-state.getHeightOffset()).roundToInt())
-                        }
-                        .graphicsLayer {
-                            alpha = state.headerFraction
-                        }
-                        .scrollable(scrollableState, Orientation.Vertical),
-                ) {
-                    leftContent(
-                        Orientation.Vertical,
-                        PaddingValues.Absolute(
-                            top = innerPadding.calculateTopPadding(),
-                            left = if (layoutDirection == LayoutDirection.Ltr)
-                                innerPadding.calculateStartPadding(layoutDirection) else 0.dp,
-                            right = if (layoutDirection == LayoutDirection.Rtl)
-                                innerPadding.calculateEndPadding(layoutDirection) else 0.dp,
-                        )
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                0,
-                                (state.maxPx - state.getHeightOffset()).roundToInt()
+                minScrollPosition = minScrollPosition,
+                header = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .let { mod ->
+                                if (topContentHeight != null) mod.height(topContentHeight) else mod
+                            },
+                    ) {
+                        leftContent(
+                            Orientation.Vertical,
+                            PaddingValues.Absolute(
+                                top = topPadding,
+                                left = leftPadding,
+                                right = rightPadding,
                             )
-                        }
-                ) {
-                    content(
-                        Orientation.Vertical,
-                        PaddingValues.Absolute(
-                            bottom = innerPadding.calculateBottomPadding() + chainScrollableLayoutState.minScrollPosition,
-                            left = if (layoutDirection == LayoutDirection.Ltr)
-                                innerPadding.calculateStartPadding(layoutDirection) else 0.dp,
-                            right = if (layoutDirection == LayoutDirection.Rtl)
-                                innerPadding.calculateEndPadding(layoutDirection) else 0.dp,
                         )
-                    )
-                }
-            }
+                    }
+                },
+                content = {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        content(
+                            Orientation.Vertical,
+                            PaddingValues.Absolute(
+                                bottom = bottomPadding,
+                                left = leftPadding,
+                                right = rightPadding,
+                            )
+                        )
+                    }
+                },
+            )
         }
     }
 }
