@@ -108,6 +108,14 @@ class PlayerState(
     /** 播放器手势锁屏状态（全屏锁定时拦截返回退出全屏） */
     val gestureLocked: Boolean get() = _gestureLocked.value
 
+    private val _portraitCollapsed = mutableStateOf(false)
+    /** 竖屏小屏当前是否处于滚动收缩状态 */
+    val portraitCollapsed: Boolean get() = _portraitCollapsed.value
+
+    private val _portraitExpandRequestId = mutableStateOf(0)
+    /** 竖屏小屏请求展开的递增标识（点击播放器时递增，由 ComposeScaffold 消费并执行展开动画） */
+    val portraitExpandRequestId: Int get() = _portraitExpandRequestId.value
+
     /** 正在组合的落点容器数量（普通字段）：决定何时可以清理落点 */
     private var anchorHostCount = 0
 
@@ -223,7 +231,23 @@ class PlayerState(
     }
 
     fun setPlayerVideoRatio(ratio: Float) {
+        if (ratio <= 0f || ratio.isNaN() || _playerVideoRatio.value == ratio) {
+            return
+        }
         _playerVideoRatio.value = ratio
+    }
+
+    /** 更新竖屏小屏是否处于收缩状态 */
+    fun setPortraitCollapsed(collapsed: Boolean) {
+        if (_portraitCollapsed.value == collapsed) {
+            return
+        }
+        _portraitCollapsed.value = collapsed
+    }
+
+    /** 请求展开已收缩的竖屏小屏播放器 */
+    fun requestExpandPortrait() {
+        _portraitExpandRequestId.value += 1
     }
 
     /**

@@ -356,6 +356,13 @@ fun BiliVideoScaffold(
     }
 
     val playerState = LocalPlayerState.current
+    // 把当前视频真实宽高比同步到 PlayerState，供竖屏小屏按比例自动展开
+    LaunchedEffect(playbackInfo?.width, playbackInfo?.height, playerState) {
+        val info = playbackInfo ?: return@LaunchedEffect
+        if (playerState != null && info.width > 0 && info.height > 0) {
+            playerState.setPlayerVideoRatio(info.screenProportion)
+        }
+    }
     // 显示模式由宿主布局判定后下发（落点是否在屏幕内等条件都已在彼处算好），
     // 这里直接沿用，避免重复判定造成两边不一致
     val displayMode = localPlayerDisplayMode()
@@ -621,6 +628,8 @@ fun BiliVideoScaffold(
 
         VideoScaffold(
             expanded = expandedLayout,
+            // 竖屏小屏高度已由 ComposeScaffold 按视频比例与滚动收缩精确控制，内部直接铺满容器
+            maintainAspectRatio = !expandedLayout && displayMode != PlayerDisplayMode.EmbeddedPortrait,
             modifier = modifier,
             controllerState = controllerState,
             // 画中画窗口内控制器全部隐藏（手势层同步关闭），仅显示画面/弹幕/字幕；
@@ -826,6 +835,17 @@ fun BiliVideoScaffold(
                         },
                         onToggleFullscreen = onToggleFullscreen,
                         onExitFullscreen = onExitFullscreen,
+                        onTapPlayer = if (
+                            displayMode == PlayerDisplayMode.EmbeddedPortrait &&
+                            playerState?.portraitCollapsed == true
+                        ) {
+                            {
+                                playerState.requestExpandPortrait()
+                                true
+                            }
+                        } else {
+                            null
+                        },
                         gestureIndicatorState = indicatorState,
                         fastSkipState = fastSkipState,
                         // 只有播放中才响应长按加速（暂停/播放结束/出错时不响应），

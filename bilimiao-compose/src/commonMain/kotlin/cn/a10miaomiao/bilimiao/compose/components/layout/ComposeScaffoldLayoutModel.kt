@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import cn.a10miaomiao.bilimiao.compose.PlayerFloatingLayoutState
 import cn.a10miaomiao.bilimiao.compose.PlayerPortraitLayoutState
 import cn.a10miaomiao.bilimiao.compose.common.ContentInsets
@@ -182,6 +183,25 @@ private fun Density.calculateComposeScaffoldContentInsets(
 }
 
 /**
+ * 计算竖屏小屏播放器高度范围（minHeight, maxHeight）。
+ *
+ * maxHeight 根据视频真实宽高比推导，并限制不超过视口高度的一半；
+ * minHeight 不低于 200.dp。
+ */
+internal fun Density.calculateEmbeddedPortraitHeightRange(
+    viewportWidth: Dp,
+    viewportHeight: Dp,
+    portraitState: PlayerPortraitLayoutState,
+    playerVideoRatio: Float,
+): Pair<Dp, Dp> {
+    val minHeight = portraitState.minHeightPx.toDp().coerceAtLeast(200.dp)
+    val ratio = playerVideoRatio.takeIf { it > 0f && !it.isNaN() } ?: (16f / 9f)
+    val maxHeightByRatio = viewportWidth.value / ratio
+    val maxHeight = min(maxHeightByRatio, viewportHeight.value / 2f).dp.coerceAtLeast(minHeight)
+    return minHeight to maxHeight
+}
+
+/**
  * 计算播放器矩形。
  *
  * @param anchorBounds 播放器落点矩形。组合阶段判定显示模式时可能还不知道落点位置，
@@ -205,14 +225,15 @@ internal fun Density.calculatePlayerBounds(
         )
         PlayerDisplayMode.AnchorOverlay -> anchorBounds ?: Rect.Zero
         PlayerDisplayMode.EmbeddedPortrait -> {
-            val maxHeightByRatio = viewportWidth.value / playerState.playerVideoRatio
-            val maxHeight = min(maxHeightByRatio, viewportHeight.value / 2f).dp
-            val minHeight = playerState.portraitState.minHeightPx.toDp().coerceAtLeast(200.dp)
-            val targetHeight = if (playerState.portraitState.currentHeightPx > 0) {
-                playerState.portraitState.currentHeightPx.toDp().coerceAtMost(maxHeight)
-            } else {
-                minHeight
-            }
+            val (minHeight, maxHeight) = calculateEmbeddedPortraitHeightRange(
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                portraitState = playerState.portraitState,
+                playerVideoRatio = playerState.playerVideoRatio,
+            )
+            // 默认按视频比例展开（collapseFraction = 0f），随内容区滚动逐步收缩到 minHeight（1f）
+            val collapseFraction = playerState.portraitCollapseFraction.coerceIn(0f, 1f)
+            val targetHeight = lerp(maxHeight, minHeight, collapseFraction)
             Rect(
                 left = 0f,
                 top = 0f,

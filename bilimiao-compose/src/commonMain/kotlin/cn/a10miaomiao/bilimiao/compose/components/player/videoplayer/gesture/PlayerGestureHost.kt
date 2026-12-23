@@ -196,10 +196,12 @@ fun PlayerGestureHost(
     onTogglePauseResume: () -> Unit = {},
     onToggleFullscreen: () -> Unit = {},
     onExitFullscreen: () -> Unit = {},
+    onTapPlayer: (() -> Boolean)? = null,
     fastSkipEnabled: Boolean = true,
     keyboardShortcuts: PlayerKeyboardShortcutCallbacks? = null,
 ) {
     val onTogglePauseResumeState by rememberUpdatedState(onTogglePauseResume)
+    val onTapPlayerState by rememberUpdatedState(onTapPlayer)
     // 手势层是键盘快捷键的宿主节点, 由它自己请求并持有焦点 (不再依赖点击时的隐式聚焦)
     val gestureFocusRequester = remember { FocusRequester() }
 
@@ -285,6 +287,9 @@ fun PlayerGestureHost(
                         onTap = { offset ->
                             // 点击画面时显式把焦点交回手势层, 快捷键随后生效
                             runCatching { gestureFocusRequester.requestFocus() }
+                            if (onTapPlayerState?.invoke() == true) {
+                                return@detectTapGestures
+                            }
                             val previousMark = lastTapMark
                             val isDoubleTap = previousMark != null &&
                                 previousMark.elapsedNow().inWholeMilliseconds <= DOUBLE_TAP_TIMEOUT_MS &&
@@ -330,11 +335,13 @@ fun PlayerGestureHost(
                         {
                             // 点击画面时显式把焦点交回手势层, 快捷键随后生效
                             runCatching { gestureFocusRequester.requestFocus() }
-                            if (family.clickToPauseResume) {
-                                onTogglePauseResumeState()
-                            }
-                            if (family.clickToToggleController) {
-                                controllerState.toggleFullVisible()
+                            if (onTapPlayerState?.invoke() != true) {
+                                if (family.clickToPauseResume) {
+                                    onTogglePauseResumeState()
+                                }
+                                if (family.clickToToggleController) {
+                                    controllerState.toggleFullVisible()
+                                }
                             }
                         }
                     },

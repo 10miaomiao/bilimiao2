@@ -80,6 +80,8 @@ data class ComposeScaffoldPlayerLayoutState(
     /** 宿主可视矩形，用于判断落点是否还在屏幕内 */
     val viewport: Rect = Rect.Zero,
     val pictureInPicture: Boolean = false,
+    /** 竖屏小屏收缩进度：0f = 按视频比例完全展开，1f = 收缩至最小高度 */
+    val portraitCollapseFraction: Float = 0f,
 ) {
     val displayMode: PlayerDisplayMode
         get() = calculatePlayerDisplayMode(

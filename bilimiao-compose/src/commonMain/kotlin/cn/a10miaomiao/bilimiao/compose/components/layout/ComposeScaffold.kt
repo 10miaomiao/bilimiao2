@@ -86,6 +86,7 @@ import cn.a10miaomiao.bilimiao.compose.components.appbar.AppBarOrientation
 import cn.a10miaomiao.bilimiao.compose.components.appbar.AppBarState
 import cn.a10miaomiao.bilimiao.compose.platform.LocalSystemBarsController
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -97,6 +98,16 @@ private const val DrawerMaxWidth = 400
 private const val DrawerScrimMaxAlpha = 0.4f
 private const val DrawerSettleDurationMillis = 250
 private const val DrawerVelocityThresholdFraction = 0.1f
+
+/** 播放器开启/关闭动画时长（与内容区 contentOffsetY 动画同步） */
+private const val PlayerVisibilityDurationMillis = 300
+private val PlayerVisibilityEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+/** 播放器层渲染快照：供退场动画期间保留最后一次有效的显示模式与几何信息 */
+private class PlayerLayerSnapshot(
+    val displayMode: PlayerDisplayMode,
+    val baseBounds: Rect,
+)
 
 private enum class ComposeDrawerValue {
     Closed,
@@ -261,45 +272,129 @@ fun ComposeScaffold(
             appBarState?.detachAnimationScope(appBarAnimationScope)
         }
     }
-    val appBarNestedScrollConnection = remember(appBarState, density, contentOrientation) {
-        if (appBarState == null) {
-            null
-        } else {
-            val collapseRangePx = with(density) { AppBarConfig.MenuHeight.toPx() }
-            object : NestedScrollConnection {
-                // 横屏 AppBar 是侧边栏，不参与滚动收缩
-                private val enabled: Boolean
-                    get() = appBarState.visible &&
-                        appBarState.orientation == AppBarOrientation.Vertical
+    // 竖屏小屏滚动收缩进度：0f = 按视频比例完全展开，1f = 收缩至最小高度
+    var portraitCollapseFraction by remember { mutableFloatStateOf(0f) }
+    var isPortraitScrollCollapsing by remember { mutableStateOf(false) }
+    val portraitCollapseRangePxHolder = remember { FrozenHolder(0f) }
+    val portraitExpandJobHolder = remember { FrozenHolder<Job?>(null) }
+    val portraitExpandScope = rememberCoroutineScope()
 
-                override fun onPostScroll(
-                    consumed: androidx.compose.ui.geometry.Offset,
-                    available: androidx.compose.ui.geometry.Offset,
-                    source: NestedScrollSource,
-                ): androidx.compose.ui.geometry.Offset {
-                    if (!enabled) {
-                        return androidx.compose.ui.geometry.Offset.Zero
+    val isEmbeddedPortraitMode = playerDisplayMode == PlayerDisplayMode.EmbeddedPortrait
+    val latestIsEmbeddedPortrait = remember { FrozenHolder(isEmbeddedPortraitMode) }
+    SideEffect {
+        latestIsEmbeddedPortrait.value = isEmbeddedPortraitMode
+    }
+
+    fun animateExpandPortraitPlayer() {
+        portraitExpandJobHolder.value?.cancel()
+        isPortraitScrollCollapsing = false
+        val startFraction = portraitCollapseFraction
+        if (startFraction <= 0f) {
+            portraitCollapseFraction = 0f
+            return
+        }
+        portraitExpandJobHolder.value = portraitExpandScope.launch {
+            animate(
+                initialValue = startFraction,
+                targetValue = 0f,
+                animationSpec = tween(
+                    durationMillis = PlayerVisibilityDurationMillis,
+                    easing = PlayerVisibilityEasing,
+                ),
+            ) { value, _ ->
+                portraitCollapseFraction = value.coerceIn(0f, 1f)
+            }
+        }
+    }
+
+    LaunchedEffect(portraitCollapseFraction, isEmbeddedPortraitMode) {
+        playerState.setPortraitCollapsed(isEmbeddedPortraitMode && portraitCollapseFraction > 0.01f)
+    }
+
+    // 切换显示模式时复位收缩状态（退出竖屏小屏立即归零）
+    LaunchedEffect(isEmbeddedPortraitMode) {
+        if (!isEmbeddedPortraitMode) {
+            portraitExpandJobHolder.value?.cancel()
+            isPortraitScrollCollapsing = false
+            portraitCollapseFraction = 0f
+        }
+    }
+
+    // 视频比例变化（如切到竖屏视频）或播放器重新打开时，自动按新比例展开
+    LaunchedEffect(playerVideoRatio, showPlayer) {
+        if (isEmbeddedPortraitMode && portraitCollapseFraction > 0f) {
+            animateExpandPortraitPlayer()
+        }
+    }
+
+    // 用户点击播放器请求展开
+    val portraitExpandRequestId = playerState.portraitExpandRequestId
+    LaunchedEffect(portraitExpandRequestId) {
+        if (portraitExpandRequestId > 0 && isEmbeddedPortraitMode) {
+            animateExpandPortraitPlayer()
+        }
+    }
+
+    val scaffoldNestedScrollConnection = remember(appBarState, density, contentOrientation) {
+        val appBarCollapseRangePx = with(density) { AppBarConfig.MenuHeight.toPx() }
+        object : NestedScrollConnection {
+            // 横屏 AppBar 是侧边栏，不参与滚动收缩
+            private val appBarEnabled: Boolean
+                get() = appBarState != null &&
+                    appBarState.visible &&
+                    appBarState.orientation == AppBarOrientation.Vertical
+
+            override fun onPreScroll(
+                available: androidx.compose.ui.geometry.Offset,
+                source: NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                // 竖屏小屏内容区向上滚动时，优先消费滚动量收缩播放器
+                val rangePx = portraitCollapseRangePxHolder.value
+                if (latestIsEmbeddedPortrait.value &&
+                    available.y < 0f &&
+                    rangePx > 0f &&
+                    portraitCollapseFraction < 1f
+                ) {
+                    portraitExpandJobHolder.value?.cancel()
+                    val currentCollapsedPx = portraitCollapseFraction * rangePx
+                    val consumePx = (-available.y).coerceAtMost(rangePx - currentCollapsedPx)
+                    if (consumePx > 0f) {
+                        isPortraitScrollCollapsing = true
+                        portraitCollapseFraction = ((currentCollapsedPx + consumePx) / rangePx).coerceIn(0f, 1f)
+                        return androidx.compose.ui.geometry.Offset(0f, -consumePx)
                     }
-                    // consumed、available 之和即本次用户滑动位移：内容向上滑（y < 0）收起 AppBar。
-                    // 这里不消费滚动量，列表照常滚动，AppBar 只是跟随位移联动
-                    val scrollDelta = consumed.y + available.y
-                    if (scrollDelta == 0f) {
-                        return androidx.compose.ui.geometry.Offset.Zero
-                    }
-                    appBarState.scrollCollapse(-scrollDelta, collapseRangePx)
+                }
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                if (!appBarEnabled) {
                     return androidx.compose.ui.geometry.Offset.Zero
                 }
-
-                override suspend fun onPostFling(
-                    consumed: Velocity,
-                    available: Velocity,
-                ): Velocity {
-                    if (enabled) {
-                        // 惯性结束后按速度/过半阈值吸附到展开或收起
-                        appBarState.settleCollapse(available.y, collapseRangePx)
-                    }
-                    return Velocity.Zero
+                // consumed、available 之和即本次用户滑动位移：内容向上滑（y < 0）收起 AppBar。
+                // 这里不消费滚动量，列表照常滚动，AppBar 只是跟随位移联动
+                val scrollDelta = consumed.y + available.y
+                if (scrollDelta == 0f) {
+                    return androidx.compose.ui.geometry.Offset.Zero
                 }
+                appBarState?.scrollCollapse(-scrollDelta, appBarCollapseRangePx)
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+
+            override suspend fun onPostFling(
+                consumed: Velocity,
+                available: Velocity,
+            ): Velocity {
+                isPortraitScrollCollapsing = false
+                if (appBarEnabled) {
+                    // 惯性结束后按速度/过半阈值吸附到展开或收起
+                    appBarState?.settleCollapse(available.y, appBarCollapseRangePx)
+                }
+                return Velocity.Zero
             }
         }
     }
@@ -315,6 +410,49 @@ fun ComposeScaffold(
     // 首次出现才需要等落点上报，已显示时保持原几何以便播放模式切换动画。
     // 普通持有对象，不触发重组
     val playerVisible = remember { MeasuredFlag() }
+    // 播放器开启/关闭过渡进度：0f = 完全隐藏，1f = 完全显示。
+    // 首次组合时若已处于打开状态（如 Activity 重建），直接从 1f 开始，避免误播入场动画。
+    val playerVisibilityProgress = remember { Animatable(if (showPlayer) 1f else 0f) }
+    var keepPlayerMounted by remember { mutableStateOf(showPlayer) }
+    val playerLayerSnapshot = remember { FrozenHolder<PlayerLayerSnapshot?>(null) }
+
+    LaunchedEffect(showPlayer, pictureInPicture) {
+        val lastMode = playerLayerSnapshot.value?.displayMode
+        // 画中画窗口由系统瞬时创建/销毁，不做开启/关闭过渡动画
+        if (pictureInPicture || lastMode == PlayerDisplayMode.PictureInPicture) {
+            playerVisibilityProgress.snapTo(if (showPlayer) 1f else 0f)
+            keepPlayerMounted = showPlayer
+            if (!showPlayer) {
+                playerLayerSnapshot.value = null
+            }
+            return@LaunchedEffect
+        }
+        if (showPlayer) {
+            keepPlayerMounted = true
+            playerVisibilityProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = PlayerVisibilityDurationMillis,
+                    easing = PlayerVisibilityEasing,
+                ),
+            )
+        } else if (keepPlayerMounted) {
+            try {
+                playerVisibilityProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(
+                        durationMillis = PlayerVisibilityDurationMillis,
+                        easing = PlayerVisibilityEasing,
+                    ),
+                )
+            } finally {
+                if (!showPlayer) {
+                    keepPlayerMounted = false
+                    playerLayerSnapshot.value = null
+                }
+            }
+        }
+    }
     val playerLayoutState = remember(
         showPlayer,
         fullScreenPlayer,
@@ -326,6 +464,7 @@ fun ComposeScaffold(
         anchorEnabled,
         anchorBounds,
         viewportRect,
+        portraitCollapseFraction,
     ) {
         ComposeScaffoldPlayerLayoutState(
             showPlayer = showPlayer,
@@ -338,6 +477,7 @@ fun ComposeScaffold(
             anchorBounds = anchorBounds,
             viewport = viewportRect,
             pictureInPicture = pictureInPicture,
+            portraitCollapseFraction = portraitCollapseFraction,
         )
     }
     val drawerController = rememberComposeDrawerController(initialState = drawerState)
@@ -386,6 +526,13 @@ fun ComposeScaffold(
             }
     ) {
         val liveLayoutResult = with(density) {
+            val (minH, maxH) = calculateEmbeddedPortraitHeightRange(
+                viewportWidth = maxWidth,
+                viewportHeight = maxHeight,
+                portraitState = playerLayoutState.portraitState,
+                playerVideoRatio = playerLayoutState.playerVideoRatio,
+            )
+            portraitCollapseRangePxHolder.value = (maxH - minH).toPx().coerceAtLeast(0f)
             calculateComposeScaffoldLayout(
                 viewportWidth = maxWidth,
                 viewportHeight = maxHeight,
@@ -430,14 +577,19 @@ fun ComposeScaffold(
         val scrimAlpha = drawerController.openFraction * DrawerScrimMaxAlpha
         val contentOffsetY = remember { Animatable(0f) }
 
-        LaunchedEffect(layoutResult.contentBounds.top) {
-            contentOffsetY.animateTo(
-                targetValue = layoutResult.contentBounds.top,
-                animationSpec = tween(
-                    durationMillis = 300,
-                    easing = CubicBezierEasing(0.2f, 0f, 0f, 1f),
-                ),
-            )
+        LaunchedEffect(layoutResult.contentBounds.top, isPortraitScrollCollapsing) {
+            if (isPortraitScrollCollapsing) {
+                // 滚动收缩期间 1:1 紧跟手指，不叠加以 300ms 动画导致的滞后
+                contentOffsetY.snapTo(layoutResult.contentBounds.top)
+            } else {
+                contentOffsetY.animateTo(
+                    targetValue = layoutResult.contentBounds.top,
+                    animationSpec = tween(
+                        durationMillis = 300,
+                        easing = CubicBezierEasing(0.2f, 0f, 0f, 1f),
+                    ),
+                )
+            }
         }
         val drawerGestureModifier = Modifier.anchoredDraggable(
             state = drawerController.state,
@@ -528,13 +680,7 @@ fun ComposeScaffold(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .then(
-                                    if (appBarNestedScrollConnection != null) {
-                                        Modifier.nestedScroll(appBarNestedScrollConnection)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
+                                .nestedScroll(scaffoldNestedScrollConnection)
                                 .background(MaterialTheme.colorScheme.background)
                         ) {
                             content()
@@ -627,17 +773,36 @@ fun ComposeScaffold(
                 }
                 playerVisible.value = measuredPlayerBounds != null
 
-                val playerPlaceable = if (measuredPlayerBounds != null) {
+                if (measuredPlayerBounds != null) {
+                    playerLayerSnapshot.value = PlayerLayerSnapshot(
+                        displayMode = measuredPlayerState.displayMode,
+                        baseBounds = measuredPlayerBounds,
+                    )
+                }
+                val isPlayerExiting = measuredPlayerBounds == null &&
+                    keepPlayerMounted &&
+                    playerLayerSnapshot.value != null
+                val effectiveSnapshot = if (measuredPlayerBounds != null) {
+                    playerLayerSnapshot.value
+                } else if (isPlayerExiting) {
+                    playerLayerSnapshot.value
+                } else {
+                    null
+                }
+
+                val playerPlaceable = if (effectiveSnapshot != null) {
                     subcompose("player") {
                         PlayerLayer(
                             playerState = playerState,
-                            displayMode = measuredPlayerState.displayMode,
+                            displayMode = effectiveSnapshot.displayMode,
                             playerContent = playerContent,
-                            baseBounds = measuredPlayerBounds,
+                            baseBounds = effectiveSnapshot.baseBounds,
                             portraitTopInset = rawWindowInsets.top,
                             safeDrawingInsets = rawWindowInsets,
                             viewportWidth = viewportWidth,
                             viewportHeight = viewportHeight,
+                            visibilityProgressProvider = { playerVisibilityProgress.value },
+                            isExiting = isPlayerExiting,
                         )
                     }.single().measure(
                         constraints.copy(
@@ -876,6 +1041,8 @@ internal fun PlayerLayer(
     safeDrawingInsets: ContentInsets = ContentInsets(),
     viewportWidth: Dp = 0.dp,
     viewportHeight: Dp = 0.dp,
+    visibilityProgressProvider: () -> Float = { 1f },
+    isExiting: Boolean = false,
 ) {
     val density = LocalDensity.current
 
@@ -1084,7 +1251,7 @@ internal fun PlayerLayer(
     // 放在 SideEffect 里同步执行，保证本帧测量/绘制前就用上最新几何；
     // 拖动与动画期间跳过——否则会在滑行动画中途把矩形跳到终点。
     SideEffect {
-        if (isDragging || isAnimating || lastDisplayMode != displayMode) {
+        if (isDragging || isAnimating || isExiting || lastDisplayMode != displayMode) {
             return@SideEffect
         }
         applyTargetRect()
@@ -1094,7 +1261,10 @@ internal fun PlayerLayer(
     // key 只绑定 displayMode：落点随滚动变化、浮窗状态回写、竖屏布局状态更新都会让
     // 目标矩形变化，若把它们放进 key，动画刚起步就会被重启，重启后模式已相同而直接落位，
     // 表现就是「没有位移动画、瞬间跳到目标」。
-    LaunchedEffect(displayMode) {
+    LaunchedEffect(displayMode, isExiting) {
+        if (isExiting) {
+            return@LaunchedEffect
+        }
         val previousMode = lastDisplayMode
         lastDisplayMode = displayMode
         if (isDragging) {
@@ -1117,14 +1287,14 @@ internal fun PlayerLayer(
     }
 
     // 悬浮窗几何回写：首次确定尺寸、越界被 clamp 修正、切回悬浮窗时同步到状态，供持久化
-    LaunchedEffect(displayMode, targetRect, isDragging) {
-        if (isDragging || displayMode != PlayerDisplayMode.FloatingLandscape) {
+    LaunchedEffect(displayMode, targetRect, isDragging, isExiting) {
+        if (isExiting || isDragging || displayMode != PlayerDisplayMode.FloatingLandscape) {
             return@LaunchedEffect
         }
         syncFloatingLayoutState()
     }
 
-    val modifier = if (displayMode == PlayerDisplayMode.FloatingLandscape) {
+    val modifier = if (displayMode == PlayerDisplayMode.FloatingLandscape && !isExiting) {
         // 位置与尺寸已统一由外层 root Box 的 offset/size 承担（所有模式一致，可做切换动画），
         // 这里只挂悬浮窗的拖动/缩放手势
         Modifier
@@ -1207,6 +1377,36 @@ internal fun PlayerLayer(
             // 播放器在 Scaffold 中的最终位置（所有模式统一由动画 offset 承担，
             // 使模式切换时可以平滑滑行；layout 层已把本层固定在 (0, 0)）
             .offset { IntOffset(offsetX.roundToPx(), offsetY.roundToPx()) }
+            // 开启/关闭过渡变换：按显示模式分别采用滑入/滑出、缩放或淡入淡出，
+            // 放在 graphicsLayer 中避免触发重新测量与布局。
+            .graphicsLayer {
+                val p = visibilityProgressProvider().coerceIn(0f, 1f)
+                when (displayMode) {
+                    PlayerDisplayMode.EmbeddedPortrait -> {
+                        // 竖屏顶部嵌入式播放器：从屏幕上方滑入/滑出，与 contentOffsetY 同步推拉内容区
+                        translationY = -size.height * (1f - p)
+                    }
+                    PlayerDisplayMode.FloatingLandscape -> {
+                        val scale = lerp(0.88f, 1f, p)
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = p
+                    }
+                    PlayerDisplayMode.Fullscreen -> {
+                        val scale = lerp(0.94f, 1f, p)
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = p
+                    }
+                    PlayerDisplayMode.AnchorOverlay -> {
+                        // 封面锚点覆盖模式：仅淡入淡出，与 PlayerAnchorBox 的封面透明度变化无缝衔接
+                        alpha = p
+                    }
+                    PlayerDisplayMode.PictureInPicture,
+                    PlayerDisplayMode.Hidden,
+                    -> Unit
+                }
+            }
             .then(
                 if (baseBounds.width == Float.POSITIVE_INFINITY || baseBounds.height == Float.POSITIVE_INFINITY) {
                     Modifier.fillMaxSize()
