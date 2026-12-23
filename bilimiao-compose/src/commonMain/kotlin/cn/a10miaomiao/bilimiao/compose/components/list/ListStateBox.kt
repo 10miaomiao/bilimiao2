@@ -16,6 +16,80 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cn.a10miaomiao.bilimiao.compose.common.entity.PaginationLoadState
+import cn.a10miaomiao.bilimiao.compose.common.entity.PaginationSnapshot
+
+
+@Composable
+fun ListStateBox(
+    modifier: Modifier = Modifier,
+    state: PaginationSnapshot<*>,
+    onLoadMore: () -> Unit,
+    onRetry: () -> Unit = onLoadMore,
+    errorMessage: (Throwable) -> String = { it.message?.takeIf(String::isNotBlank) ?: it.toString() },
+) {
+    val loadState = state.loadState
+    if (loadState is PaginationLoadState.Idle) return
+
+    Box(modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            when (loadState) {
+                PaginationLoadState.Idle -> Unit
+                PaginationLoadState.Loading -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        strokeWidth = 3.dp,
+                    )
+                    Text(
+                        "加载中",
+                        modifier = Modifier.padding(start = 5.dp),
+                        color = MaterialTheme.colorScheme.outline,
+                        fontSize = 14.sp,
+                    )
+                }
+                PaginationLoadState.Finished -> {
+                    Text(
+                        if (state.items.isEmpty()) "空空如也" else "下面没有了",
+                        modifier = Modifier.padding(start = 5.dp),
+                        color = MaterialTheme.colorScheme.outline,
+                        fontSize = 14.sp,
+                    )
+                }
+                is PaginationLoadState.Error -> {
+                    TextButton(onClick = onRetry) {
+                        Text(
+                            errorMessage(loadState.error),
+                            modifier = Modifier.padding(start = 5.dp),
+                            color = MaterialTheme.colorScheme.outline,
+                            fontSize = 14.sp,
+                        )
+                    }
+                }
+                PaginationLoadState.Ready -> {
+                    TextButton(onClick = onLoadMore) {
+                        Text(
+                            "加载更多",
+                            modifier = Modifier.padding(start = 5.dp),
+                            color = MaterialTheme.colorScheme.outline,
+                            fontSize = 14.sp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(loadState, state.items.size) {
+        if (loadState is PaginationLoadState.Ready) {
+            onLoadMore()
+        }
+    }
+}
 
 
 @Composable
