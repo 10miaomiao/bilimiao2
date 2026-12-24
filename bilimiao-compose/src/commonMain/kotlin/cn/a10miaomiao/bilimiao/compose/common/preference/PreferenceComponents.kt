@@ -75,17 +75,21 @@ fun ProvidePreferenceLocals(
     flow: MutableStateFlow<Preferences>? = null,
     content: @Composable () -> Unit,
 ) {
-    if (flow != null) {
-        val zhFlow = rememberZHPrefsFlow(flow)
-        me.zhanghai.compose.preference.ProvidePreferenceLocals(
-            flow = zhFlow,
-            content = content,
-        )
+    val zhFlow = if (flow != null) {
+        rememberZHPrefsFlow(flow)
     } else {
-        me.zhanghai.compose.preference.ProvidePreferenceLocals(
-            content = content,
-        )
+        // 避免 iOS 端调用库默认的 createDefaultPreferenceFlow() 时，
+        // 因 NSUserDefaults.persistentDomainForName 返回 null 被强转而触发 NullPointerException
+        remember {
+            MutableStateFlow<me.zhanghai.compose.preference.Preferences>(
+                me.zhanghai.compose.preference.MapPreferences()
+            )
+        }
     }
+    me.zhanghai.compose.preference.ProvidePreferenceLocals(
+        flow = zhFlow,
+        content = content,
+    )
 }
 
 @Composable
