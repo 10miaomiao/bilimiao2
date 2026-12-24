@@ -11,6 +11,7 @@
 		A10000020000000000000001 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000001 /* ContentView.swift */; };
 		A10000030000000000000001 /* ComposeRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000030000000000000001 /* ComposeRootView.swift */; };
 		A10000040000000000000001 /* sqlite3_stubs.c in Sources */ = {isa = PBXBuildFile; fileRef = A20000040000000000000001 /* sqlite3_stubs.c */; };
+		A10000050000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000070000000000000001 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -20,6 +21,7 @@
 		A20000040000000000000001 /* sqlite3_stubs.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = sqlite3_stubs.c; sourceTree = "<group>"; };
 		A20000050000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A20000060000000000000001 /* Bilimiao.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Bilimiao.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000070000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -56,6 +58,7 @@
 				A20000010000000000000001 /* BilimiaoApp.swift */,
 				A20000020000000000000001 /* ContentView.swift */,
 				A20000030000000000000001 /* ComposeRootView.swift */,
+				A20000070000000000000001 /* Assets.xcassets */,
 				A40000040000000000000001 /* Support */,
 			);
 			path = Bilimiao;
@@ -138,6 +141,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10000050000000000000001 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -172,7 +176,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\nSRC=\"${PROJECT_DIR}/../bilimiao-compose/src/commonMain/composeResources\"\nDST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/compose-resources/composeResources/bilimiao.bilimiao_compose.generated.resources\"\nif [ -d \"$SRC\" ]; then\n  mkdir -p \"$DST\"\n  cp -R \"$SRC\"/. \"$DST\"/\nfi\n";
+			shellScript = "set -e\nSRC=\"${PROJECT_DIR}/../bilimiao-compose/src/commonMain/composeResources\"\nDST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/compose-resources/composeResources/bilimiao.bilimiao_compose.generated.resources\"\nif [ -d \"$SRC\" ]; then\n  mkdir -p \"$DST\"\n  cp -R \"$SRC\"/. \"$DST\"/\nfi\nif [ \"$(uname -s)\" = \"Linux\" ] && command -v magick >/dev/null 2>&1; then\n  ICON_SRC=\"${PROJECT_DIR}/Sources/Bilimiao/Assets.xcassets/AppIcon.appiconset/AppIcon.png\"\n  APP_DST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n  if [ -f \"$ICON_SRC\" ]; then\n    magick \"$ICON_SRC\" -resize 120x120 \"$APP_DST/AppIcon60x60@2x.png\"\n    magick \"$ICON_SRC\" -resize 180x180 \"$APP_DST/AppIcon60x60@3x.png\"\n    magick \"$ICON_SRC\" -resize 152x152 \"$APP_DST/AppIcon76x76@2x~ipad.png\"\n  fi\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -234,6 +238,7 @@
 		AB0000030000000000000001 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGNING_ALLOWED = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_LANGUAGE = en;
@@ -268,6 +273,7 @@
 		AB0000040000000000000001 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGNING_ALLOWED = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_LANGUAGE = en;
