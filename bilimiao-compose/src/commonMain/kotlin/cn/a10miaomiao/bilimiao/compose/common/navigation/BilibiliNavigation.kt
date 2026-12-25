@@ -22,6 +22,7 @@ import cn.a10miaomiao.bilimiao.compose.pages.auth.TelVerifyPage
 import cn.a10miaomiao.bilimiao.compose.pages.download.DownloadListPage
 import com.a10miaomiao.bilimiao.comm.utils.miaoLogger
 import com.a10miaomiao.bilimiao.comm.toast.GlobalToaster
+import io.ktor.http.decodeURLQueryComponent
 
 object BilibiliNavigation {
 
@@ -39,28 +40,33 @@ object BilibiliNavigation {
         fun getQueryParameter(key: String): String? = queryParams[key]
     }
 
+    private fun decodeQueryComponent(raw: String): String {
+        val trimmed = raw.trim()
+        return runCatching { trimmed.decodeURLQueryComponent().trim() }.getOrDefault(trimmed)
+    }
+
     private fun parseUrl(url: String): SimpleUri {
         val schemeEnd = url.indexOf("://")
         if (schemeEnd == -1) return SimpleUri(null, null, url, emptyMap())
         val scheme = url.substring(0, schemeEnd)
-        val rest = url.substring(schemeEnd + 3)
+        val rawRest = url.substring(schemeEnd + 3)
+        val fragmentStart = rawRest.indexOf('#')
+        val rest = if (fragmentStart != -1) rawRest.substring(0, fragmentStart) else rawRest
         val pathStart = rest.indexOf('/')
         val queryStart = rest.indexOf('?')
-        val host = when {
-            pathStart != -1 -> rest.substring(0, pathStart)
-            queryStart != -1 -> rest.substring(0, queryStart)
-            else -> rest
-        }
+        val hostEnd = listOf(pathStart, queryStart).filter { it != -1 }.minOrNull() ?: rest.length
+        val host = rest.substring(0, hostEnd)
         val path = if (pathStart != -1) {
-            val end = if (queryStart != -1) queryStart else rest.length
+            val end = if (queryStart != -1 && queryStart > pathStart) queryStart else rest.length
             rest.substring(pathStart, end)
         } else null
         val query = if (queryStart != -1) rest.substring(queryStart + 1) else ""
         val queryParams = if (query.isNotEmpty()) {
-            query.split("&").associate {
+            query.split("&").filter { it.isNotBlank() }.associate {
                 val eq = it.indexOf('=')
-                if (eq != -1) it.substring(0, eq) to it.substring(eq + 1)
-                else it to ""
+                val key = if (eq != -1) it.substring(0, eq) else it
+                val value = if (eq != -1) it.substring(eq + 1) else ""
+                decodeQueryComponent(key) to decodeQueryComponent(value)
             }
         } else emptyMap()
         return SimpleUri(scheme, host, path, queryParams)
@@ -71,12 +77,25 @@ object BilibiliNavigation {
      * 统一 bilimiao:// 与 bilibili:// 两种 scheme 的解析。
      */
     fun resolveUri(url: String): ComposePage? {
-        miaoLogger() debug url
+        val cleanUrl = url.trim()
+        miaoLogger() debug cleanUrl
+        val uri = parseUrl(cleanUrl)
+        // bilibili://search 带不带尾部斜杠都可能出现，且 query 中常附带 from/direct_return 或多余空格，
+        // 统一在这里显式提取 keyword，避免落入 navigationToWeb 报“不支持的链接”。
+        if ((uri.scheme == "bilibili" || uri.scheme == "bilimiao")
+            && uri.host == "search"
+            && (uri.path.isNullOrEmpty() || uri.path == "/")
+        ) {
+            val keyword = uri.getQueryParameter("keyword")?.trim()
+            if (!keyword.isNullOrEmpty()) {
+                return SearchResultPage(keyword = keyword)
+            }
+        }
+
         // 1. 优先用 Nav3 声明式 UriDeepLinkMatcher 解析简单 pattern
-        BilimiaoDeepLinks.match(url)?.let { return it as ComposePage }
+        BilimiaoDeepLinks.match(cleanUrl)?.let { return it as ComposePage }
 
         // 2. fallback: 复杂正则规则（BV/av/ss/ep/md 号、space.bilibili.com 等）
-        val uri = parseUrl(url)
         if (uri.scheme == "http" || uri.scheme == "https") {
             Regex("BV([a-zA-Z0-9]{5,})").find(url)?.let {
                 return VideoDetailPage(id = "BV${it.groupValues[1]}")
