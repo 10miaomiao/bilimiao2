@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.AlertDialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
@@ -120,46 +121,48 @@ private fun UserNameBox(
     officialVerifyTitle: String,
     officialVerifyIcon: String,
 ) {
-    Column {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = userName,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            UserLevelIcon(
-                modifier = Modifier
-                    .padding(start = 5.dp)
-                    .size(24.dp, 18.dp),
-                level = level,
-            )
-        }
-        if (officialVerify) {
+    SelectionContainer {
+        Column {
             Row(
-                modifier = Modifier.padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AsyncImage(
-                    model = UrlUtil.autoHttps(officialVerifyIcon),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .padding(end = 2.dp)
-                        .size(16.dp),
-                )
                 Text(
-                    officialVerifyTitle,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.outline,
+                    text = userName,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                UserLevelIcon(
+                    modifier = Modifier
+                        .padding(start = 5.dp)
+                        .size(24.dp, 18.dp),
+                    level = level,
                 )
             }
+            if (officialVerify) {
+                Row(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AsyncImage(
+                        model = UrlUtil.autoHttps(officialVerifyIcon),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(end = 2.dp)
+                            .size(16.dp),
+                    )
+                    Text(
+                        officialVerifyTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
+                }
+            }
+            Text(
+                text = sign,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.outline,
+            )
         }
-        Text(
-            text = sign,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.outline,
-        )
     }
 }
 
@@ -277,22 +280,25 @@ fun UserSpaceHeader(
                     officialVerifyIcon = officialVerify.icon,
                 )
             }
-            Row(
-                modifier = Modifier.padding(top = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "UID:${cardData.mid}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
-                )
+            SelectionContainer {
+                Row(
+                    modifier = Modifier.padding(top = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "UID:${cardData.mid}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
 
-                Text(
-                    text = location,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-
+                    if (location.isNotBlank()) {
+                        Text(
+                            text = location,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                }
             }
 
             val seriesHeight = 36.dp

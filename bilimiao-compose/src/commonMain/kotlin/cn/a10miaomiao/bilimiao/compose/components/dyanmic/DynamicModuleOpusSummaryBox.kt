@@ -3,6 +3,7 @@ package cn.a10miaomiao.bilimiao.compose.components.dyanmic
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -33,16 +34,18 @@ private fun DynamicParagraphRender(p: Paragraph) {
 internal fun DynamicModuleOpusSummaryBox(
     opusSummary: bilibili.app.dynamic.v2.ModuleOpusSummary
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp)
-    ) {
-        opusSummary.title?.let {
-            DynamicParagraphRender(it)
-        }
-        opusSummary.summary?.let {
-            DynamicParagraphRender(it)
+    SelectionContainer {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp)
+        ) {
+            opusSummary.title?.let {
+                DynamicParagraphRender(it)
+            }
+            opusSummary.summary?.let {
+                DynamicParagraphRender(it)
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ package cn.a10miaomiao.bilimiao.compose.components.dyanmic
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,12 +37,14 @@ fun DyanmicModuleDescBox(
     desc: bilibili.app.dynamic.v2.ModuleDesc
 ) {
     val nodes = desc.toAnnotatedTextNode()
-    Text(
-        text = annotatedText(nodes),
-        inlineContent = inlineAnnotatedContent(nodes),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp),
-        color = MaterialTheme.colorScheme.onSurface,
-    )
+    SelectionContainer {
+        Text(
+            text = annotatedText(nodes),
+            inlineContent = inlineAnnotatedContent(nodes),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
 }

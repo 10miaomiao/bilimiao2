@@ -2,6 +2,7 @@ package cn.a10miaomiao.bilimiao.compose.components.dyanmic
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -27,12 +28,14 @@ fun DynamicModuleParagraphBox(
         is Paragraph.Content.Text -> {
             val nodes = content.value.nodes.toAnnotatedTextNode()
             val emoteMap = inlineAnnotatedContent(nodes)
-            Text(
-                annotatedText(nodes),
-                modifier = Modifier.padding(horizontal = 10.dp),
-                inlineContent = emoteMap,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            SelectionContainer {
+                Text(
+                    annotatedText(nodes),
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    inlineContent = emoteMap,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
         is Paragraph.Content.Pic -> {
             val items = content.value.pics?.items ?: listOf()
